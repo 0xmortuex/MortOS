@@ -6,7 +6,8 @@ scan + the legacy PC speaker), `net/hci_usb.mx` (a UHCI USB 1.1
 host-controller driver), and `net/audio.mx` (an Intel AC'97 audio driver).
 They live under `net/` only because `build.py`'s glue loop compiles every
 `net/*.mx` file into the same translation unit as `kmain.mx`
-(`build.py:113`-`121`); none of
+(`build.py:143`-`157`, matching the citation already used for the same fact
+in `docs/architecture.md` and `ARCHITECTURE.md`); none of
 the three touch mortnet. `docs/networking.md` covers the actual TCP/IP
 stack.
 
@@ -62,7 +63,7 @@ which calls `rtl_init` itself (see `docs/networking.md`).
 ## USB: UHCI host controller (`net/hci_usb.mx`)
 
 Boot-time only: `usb_boot_init()` runs once from `kmain()`
-(`kmain.mx:3620`), after the filesystem/account/shell setup but *before*
+(`kmain.mx:3795`), after the filesystem/account/shell setup but *before*
 `init_pit()` and `asm("sti")` — so the whole USB sequence below runs with
 interrupts off, purely by polling. The register-write comment at
 `net/hci_usb.mx:205` says so directly: `outw(g_usb_io + 0x04, 0); //

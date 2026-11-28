@@ -3154,3 +3154,48 @@ behavior, add a backlog item describing it and stop.
   current source and re-ran the citation-range check (580 citations
   across `README.md` + all of `docs/*.md`, 0 out of range) and the
   link-resolution check (87 relative links, 0 broken).
+
+## Doc quality (found 2026-11-28, done same day)
+- [x] `docs/hardware.md` had two stale `file:line` citations, both for facts
+  other docs already cite correctly — the kind of drift this backlog has
+  hit before (`30bab26`, 2026-11-05, fixed this exact same `usb_boot_init()`
+  call-site citation once already; it has since drifted again as `kmain.mx`
+  grew). Found 2026-11-28: every unchecked backlog item was still an
+  explicitly out-of-scope code/build.py/QEMU-test change (`help`/`mods`,
+  the `read_line`/`path_of`/`draw_prompt`/`fs_parent_of`/`sudo`-prompt
+  overflow chain, the dead `restore_desktop()` and Windows-CI items — re-read
+  the whole file to confirm), and `docs/hardware.md`/`docs/settings.md` were
+  the two docs with the fewest backlog mentions (20 and 22, versus 28-105 for
+  every other `docs/*.md`/`README.md`), so this pass read `docs/hardware.md`
+  in full against `net/hardware.mx`, `net/hci_usb.mx`, `net/audio.mx`,
+  `net/rtl8139.mx`, `build.py`, and `kmain.mx` line by line. Every claim and
+  every citation checked out except two: (1) "`usb_boot_init()` runs once
+  from `kmain()` (`kmain.mx:3620`)" — the real call site is `kmain.mx:3795`
+  (confirmed by reading the line: `usb_boot_init();  // own UHCI and
+  enumerate connected root ports before IRQs`); `README.md:74` already cites
+  the correct `3795` for the same fact, so `docs/hardware.md`'s own
+  independent copy had drifted out of sync again since the 2026-11-05 fix.
+  (2) "`build.py`'s glue loop compiles every `net/*.mx` file into the same
+  translation unit as `kmain.mx` (`build.py:113`-`121`)" — lines 113-121 are
+  `build.py`'s `WELCOME_TXT`/`STARTUP_TXT` module-text constants, unrelated
+  to the glue loop; the real loop is `build.py:143`-`157` (the `for sub in
+  ("net", "ui")` / `os.listdir` loop through the `with open(... kmain.mx)`
+  read), which is exactly the range `docs/architecture.md:56` and
+  `ARCHITECTURE.md:137` already cite for this same fact. Done 2026-11-28:
+  fixed both citations in `docs/hardware.md` to `kmain.mx:3795` and
+  `build.py:143`-`157`, the latter noted inline as matching the citation
+  already used elsewhere. Doc-only change, no kernel/build.py logic touched.
+  Wrote a throwaway citation-range script (576 citations across `README.md`
+  + all of `docs/*.md`, 0 out of range) and link-resolution script (80
+  relative links, 0 broken) and ran both after the edit.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The `usb_boot_init()` call-site citation has now drifted twice from
+  the same root cause: `kmain.mx` keeps growing above the cited line as
+  unrelated code is added earlier in the file, and each doc with its own
+  copy of the fact (`docs/hardware.md`, `README.md`) has to be caught and
+  fixed independently rather than drifting together. Not a doc fix on its
+  own — just a note that this specific citation (and likely others that
+  point deep into `kmain.mx`, the largest and most frequently edited file)
+  is worth a citation-range re-check on every pass that covers either
+  `docs/hardware.md` or `README.md`'s hardware paragraph, not just once.
