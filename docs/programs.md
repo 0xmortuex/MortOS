@@ -49,7 +49,8 @@ From the shell, type its name: the lookup tries `<name>`, `/bin/<name>`, `<name>
 
 `ls`, `cat` and `echo` exist both as programs and as shell builtins. When `/bin/<name>.bin` is
 present and executable the shell runs the program; the builtin is only the fallback for a machine
-with no disk or an older disk image without the program. `ps`, `kill` and `ed` are programs only.
+with no disk or an older disk image without the program. `ps`, `kill` and `ed` are programs only;
+see [below](#ed-the-line-editor) for `ed`'s commands.
 
 `$?` expands to the exit status of the last command. A program sets it to its exit status. A
 command that is not found sets 127. Builtins always set 0, including when they print an error,
@@ -196,6 +197,43 @@ up from 2 and are not reused.
 `kill` therefore has three real outcomes. Killing pid 1 is refused with `EPERM`. Killing your own
 pid ends you with status 143. Every other pid, including one that has already exited, is `ESRCH`.
 `BLOCKERS.md` records what is missing for anything more.
+
+## `ed`: the line editor
+
+`ed <file>` (`programs/ed.mx`) holds one file in memory and edits it a line at a time at a `: `
+prompt — no screen redraw, no cursor, one command per line. Wrong argument count prints
+`usage: ed <file>` and exits 2 (`programs/ed.mx:191`-`195`).
+
+`load()` (`programs/ed.mx:47`-`98`) reads the file through `fs_read`, splitting on `\n` and
+dropping `\r`. A missing file (`ENOENT`) is a new, empty document ("new file"); any other read
+error prints it and `ed` exits 1 before the edit loop starts (`programs/ed.mx:196`-`199`). The
+in-memory buffer is fixed at 200 lines of up to 120 characters each (`MAX_LINES`/`LINE_MAX`,
+`programs/ed.mx:13`-`14`) — a file over either limit fails to load with `"ed: file has more than
+200 lines"` or `"ed: file has a line over 120 characters"` (`programs/ed.mx:69`-`79`), and `ed`
+cannot open it at all, not even read-only.
+
+Commands, read at the prompt (`programs/ed.mx:200`-`245`):
+
+| Command | Does |
+|---|---|
+| `l` | List every line, numbered from 1 (`list()`, `programs/ed.mx:181`-`189`) |
+| `a` | Append lines at the end; a line that is exactly `.` ends input (`input_lines()`, `programs/ed.mx:140`-`155`) |
+| `i N` | Insert lines before line `N` (1-based; `N` may be `count + 1` to insert at the end), `.` ends input (`programs/ed.mx:219`-`225`) |
+| `c N TEXT` | Replace line `N` with `TEXT` (`programs/ed.mx:232`-`241`) |
+| `d N` | Delete line `N` (`programs/ed.mx:226`-`231`) |
+| `w` | Save to the path given on the command line (`save()`, `programs/ed.mx:100`-`137`) |
+| `q` | Quit; refuses if there are unsaved changes (`programs/ed.mx:205`-`210`) |
+| `q!` | Quit, discarding unsaved changes (`programs/ed.mx:211`-`212`) |
+
+Anything else that isn't blank prints `?` (`programs/ed.mx:242`-`244`). An out-of-range `N` (`0`,
+or above the line count — `count + 1` for `i`, `count` for `c`/`d`) prints `ed: no such line` and
+the command is a no-op (`i`'s own check at `programs/ed.mx:220`-`222`; `c`/`d` share `line_arg()`,
+`programs/ed.mx:172`-`179`).
+
+`w` writes the buffer through `fs_write` in up to 512-byte chunks: the first with `FW_REPLACE`
+(resets the file to empty), the rest with `FW_APPEND`, one `\n` after every line including the
+last. There is no line-range command, no search/replace, no undo, and no multi-file editing —
+`w` and `q`/`q!` are the only way in or out.
 
 ## Writing a new one
 

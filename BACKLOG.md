@@ -3199,3 +3199,48 @@ behavior, add a backlog item describing it and stop.
   point deep into `kmain.mx`, the largest and most frequently edited file)
   is worth a citation-range re-check on every pass that covers either
   `docs/hardware.md` or `README.md`'s hardware paragraph, not just once.
+
+## Doc quality (found 2026-11-29, done same day)
+- [x] `ed` (`programs/ed.mx`, 247 lines) — a complete, working line editor shipped
+  as one of the standalone programs — had zero usage documentation anywhere in
+  the repo: a grep of every `docs/*.md` + `README.md` for `\bed\b` turned up
+  exactly two hits, both passing name-drops (`docs/programs.md:52`, "`ps`,
+  `kill` and `ed` are programs only"; `docs/testing.md:48`, listing it among
+  commands `test_boot.py`'s `ioerror` session exercises) — no command table, no
+  limits, nothing on what `w`/`q`/`q!` do. Found 2026-11-29: every unchecked
+  item in this backlog was still an explicitly out-of-scope code/build.py/
+  QEMU-test/repo-structure change (re-read the whole file to confirm: the
+  `help`/`mods` gap, the `read_line`/`path_of`/`draw_prompt`/`fs_parent_of`/
+  `sudo`-prompt overflow chain, `rmdir`'s missing permission check, the dead
+  `fs_create`/`font_data.mxinc`/`usb_boot_init`-citation-drift items, and the
+  Windows CI flake), so this pass looked for source that outgrew its own docs
+  the same way the 2026-11-26 `test_serial.py` pass did, and found `ed`: it's
+  invoked like any other program (`programs.md`'s existing name-lookup/argv
+  rules already cover that) but its own command language was never written
+  up anywhere outside the file's own header comment. Read `programs/ed.mx` in
+  full and traced every command's exact bounds check before writing anything
+  down: `i`'s own range check (`v > g_count + 1`, lines 219-225) differs from
+  `d`/`c`'s shared `line_arg()` (`v > g_count`, lines 172-179) by one, so `i`
+  can target one past the last line (append-by-insert) while `d`/`c` cannot —
+  confirmed by reading both code paths side by side, not assumed from the
+  header comment's one-line summaries. Also traced `load()` (lines 47-98) far
+  enough to find it refuses to open (exits 1, never reaching the edit loop at
+  all) any file over 200 lines or with a line over 120 characters — not a
+  read-only fallback, a hard failure — and `save()` (lines 100-137) to confirm
+  it writes `FW_REPLACE` then `FW_APPEND` in 512-byte chunks, one line at a
+  time. Checked whether the 128-sector (64 KiB) per-file extent `fs_create_full`
+  allocates (`kmain.mx:1844`-`1852`) could make `w` hit `ENOSPC` before `ed`'s
+  own 200×120-character (~24 KiB) buffer limit — it can't: 64 KiB is well
+  over double the buffer's max, so this isn't a real gotcha and wasn't written
+  up as one. Done 2026-11-29: added a new "`ed`: the line editor" section to
+  `docs/programs.md` (between "Processes: what actually exists" and "Writing a
+  new one") — usage, the load-time size limits and what happens past them, a
+  command table for `l`/`a`/`i N`/`c N TEXT`/`d N`/`w`/`q`/`q!`, the `i`-vs-
+  `d`/`c` range-check asymmetry, and what's deliberately absent (no line
+  ranges, no search/replace, no undo, no multi-file) — and linked to it from
+  the existing `docs/programs.md:52` name-drop. Doc-only change, no kernel
+  logic touched. Verified every new `file:line` citation by reading the exact
+  cited line(s) against current source, and wrote and ran a throwaway
+  citation-range script (527 citations matched across `README.md` +
+  `docs/*.md`, 0 out of range) and a heading-slug-aware link-resolution script
+  (83 links including the new `#ed-the-line-editor` anchor, 0 broken).
