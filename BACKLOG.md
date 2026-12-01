@@ -3244,3 +3244,52 @@ behavior, add a backlog item describing it and stop.
   citation-range script (527 citations matched across `README.md` +
   `docs/*.md`, 0 out of range) and a heading-slug-aware link-resolution script
   (83 links including the new `#ed-the-line-editor` anchor, 0 broken).
+
+## Doc quality (found 2026-12-01, done same day)
+- [x] Every prior citation-range check in this backlog ("578 citations across
+  `README.md`+`docs/*.md`", etc.) only ever scanned `README.md` and
+  `docs/*.md` — never `ARCHITECTURE.md`, `ROADMAP.md`, `DECISIONS.md`,
+  `BLOCKERS.md` or `CHANGELOG.md` themselves, even though those root-level
+  files are full of their own `file:line` citations. Found 2026-12-01:
+  widened the throwaway citation-range script to also walk those five
+  root files (643 citations total, up from the ~580-citation scope prior
+  passes used) and re-ran it. It found exactly one out-of-range citation,
+  and it was real: `ROADMAP.md`'s "Language features the OS needs" table,
+  row "`asm()` operand binding, outputs and clobbers", cited
+  `` `parser.py:449-455` `` to back "Grammar takes one string" — but
+  `parser.py` does not exist anywhere in this repo (confirmed: `find` from
+  the repo root turns up nothing). Traced why: `build.py`'s own comment
+  (`build.py:19`-`21`) says the Mort compiler "lives in its own repo" and is
+  fetched into `.mort/` at a pinned commit (`MORT_COMMIT`, currently
+  `69c7052bf6aa2b35b7eaac4eaca46e59eb8e9ae8`, `build.py:36`) from
+  `https://github.com/0xmortuex/Mort` (`build.py:33`) — this citation was
+  the one place in the whole docset pointing at a file in that separate
+  repo, with none of this backlog's usual "which repo" context, unlike the
+  "Kernel copy drift" section a few dozen lines below it in the same file,
+  which always spells out `Mort/kernel/...` explicitly. Done 2026-12-01:
+  cloned `0xmortuex/Mort` read-only at the exact pinned commit
+  (`69c7052b`) and read the cited function directly — `_asm_stmt`
+  (`mort/parser.py:449`-`454`, note the real path is `mort/parser.py`, not
+  bare `parser.py`) expects `LPAREN`, one `STRING` token, `RPAREN`, `SEMI`
+  and nothing else, confirming "Grammar takes one string" is accurate at
+  that commit. Fixed the citation in `ROADMAP.md` to name the Mort compiler
+  repo explicitly, give the correct `mort/parser.py:449-455` path, and say
+  it's pinned by `build.py`'s `MORT_COMMIT` (not a hard-coded hash, which
+  would just drift again the next time the pin is bumped) rather than
+  silently reading like an in-repo citation. Doc-only change (one table
+  cell in `ROADMAP.md`), no kernel/build.py logic touched, no files from
+  the `Mort` repo copied into this one. Re-ran the widened citation-range
+  script after the edit: 643 citations across `README.md` + `docs/*.md` +
+  `ARCHITECTURE.md`/`ROADMAP.md`/`DECISIONS.md`/`BLOCKERS.md`/
+  `CHANGELOG.md`, 0 unexplained (the one citation into the external `Mort`
+  repo is now clearly labeled as such, so it reads as intentional rather
+  than broken).
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The widened citation-range script (`README.md` + `docs/*.md` +
+  `ARCHITECTURE.md`/`ROADMAP.md`/`DECISIONS.md`/`BLOCKERS.md`/
+  `CHANGELOG.md`) is worth keeping as the standard scope for every future
+  citation-range pass in this backlog, not just the narrower
+  `README.md`+`docs/*.md` scope used before 2026-12-01 — it is how today's
+  only finding was caught, and nothing suggests the five root files were
+  checked any more recently than the rest.
