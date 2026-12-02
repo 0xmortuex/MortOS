@@ -222,6 +222,29 @@ after an interactive program returns. See
 [`docs/programs.md`](programs.md) for what these sample programs actually
 do and the syscall ABI they use.
 
+`test_exec.py` also builds and runs one program that isn't a sample at all:
+`programs/tests/sysbounds.mx` (its own header comment, `programs/tests/sysbounds.mx:1`-`4`,
+notes it "lives outside `programs/*.mx` so it is not installed on ordinary
+images" — `build._program_sources()` only lists `programs/*.mx` itself, not
+the `tests/` subdirectory, so `build.py`'s normal `prog`/`iso` targets never
+bundle it). `test_exec.py` builds it directly with `build.build_program()`
+and seeds the resulting `sysbounds.bin` onto the test-only image alongside
+the other binaries (`test_exec.py:148`-`150`). It drives every syscall that
+takes a user pointer — the bounds check documented in
+[`docs/programs.md`](programs.md#the-syscall-abi) as `-EFAULT`, implemented
+as `user_ok`/`user_ro_ok`/`user_str_ok` (`kmain.mx:2374`-`2410`) — with
+pointers chosen to wrap past 2^32, land one byte past a permitted region's
+end, straddle that end, or sit exactly on a valid edge, and reports each of
+its 29 cases over COM1 as `B:<name>:e<errno>:` or `B:<name>:v<value>:`
+(`report()`, `programs/tests/sysbounds.mx:12`-`23`). `test_exec.py`'s
+`SYSBOUNDS_EXPECTED` table (`test_exec.py:103`-`116`) pins the exact
+expected outcome for each one — e.g. `write-wrap` (`SYS_WRITE` at
+`0xFFFFFFF0`, 32 bytes) must fail with `EFAULT` (14), while the same call at
+the last valid byte, `write-last-byte`, must return the byte count — and the
+check additionally asserts no case is missing or unexpected
+(`set(results) == set(SYSBOUNDS_EXPECTED)`, `test_exec.py:270`-`271`) and
+that the program exits 0 (`test_exec.py:272`).
+
 ### `test_gfx.py` — the Borehole interface
 
 The only script that boots the ISO path (`build.iso()`), since that's the one

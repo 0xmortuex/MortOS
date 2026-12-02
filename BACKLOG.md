@@ -3293,3 +3293,40 @@ behavior, add a backlog item describing it and stop.
   `README.md`+`docs/*.md` scope used before 2026-12-01 — it is how today's
   only finding was caught, and nothing suggests the five root files were
   checked any more recently than the rest.
+
+## Doc quality (found 2026-12-02, done same day)
+- [x] `programs/tests/sysbounds.mx` — a real test program `test_exec.py` builds,
+  seeds and runs on every `test_exec.py` pass (`test_exec.py:148`-`150`,
+  `:265`-`272`) — had no mention anywhere in `docs/`: a grep of every
+  `docs/*.md` + `README.md` for `sysbounds` turned up nothing. Found
+  2026-12-02: every unchecked item in this backlog was still an explicitly
+  out-of-scope code/build.py/QEMU-test/repo-structure change (re-read the
+  whole file to confirm, matching every prior daily pass's finding), so this
+  pass looked for source that outgrew its own docs the same way the `ed` and
+  `test_serial.py` passes did, and found `sysbounds.mx`: `docs/testing.md`'s
+  `test_exec.py` section already describes the sample programs `test_exec.py`
+  execs but never mentions this second, distinct program it also builds and
+  runs. Read `programs/tests/sysbounds.mx` in full and traced its 29
+  `report()` calls against `test_exec.py`'s `SYSBOUNDS_EXPECTED` table
+  (`test_exec.py:103`-`116`) and the kernel-side bounds check it exercises
+  (`user_ok`/`user_ro_ok`/`user_str_ok`, `kmain.mx:2374`-`2410`) before
+  writing anything down — confirmed `EFAULT` is errno 14 and `ENOENT` is
+  errno 2 against `programs/lib/ulib.mx:30`-`41`, and confirmed
+  `build._program_sources()` only lists `programs/*.mx` directly
+  (`os.listdir` filtered by `.mx`, not a recursive walk), so
+  `programs/tests/sysbounds.mx` is correctly never bundled onto a real
+  `prog`/`iso` image the way its own header comment
+  (`programs/tests/sysbounds.mx:1`-`4`) says. Done 2026-12-02: added a new
+  paragraph to `docs/testing.md`'s `test_exec.py` section documenting what
+  `sysbounds.mx` does, why it lives outside `programs/*.mx`, and how its
+  cases map to the kernel's pointer bounds check, and added a one-sentence
+  cross-reference back to it from `docs/programs.md`'s existing `-EFAULT`
+  paragraph. Doc-only change, no kernel/build.py logic touched. Verified
+  every new `file:line` citation by reading the exact cited lines against
+  current source, computed the new link's heading-slug anchor by hand
+  against GitHub's slugging rule and confirmed it with a throwaway script,
+  and wrote and ran a throwaway citation-range script (657 citations across
+  `README.md` + `docs/*.md` + `ARCHITECTURE.md`/`ROADMAP.md`/`DECISIONS.md`/
+  `BLOCKERS.md`/`CHANGELOG.md`, only the already-known-and-labeled external
+  `Mort`-repo citation out of range) and a heading-slug-aware
+  link-resolution script (89 links, 0 broken) after the edit.

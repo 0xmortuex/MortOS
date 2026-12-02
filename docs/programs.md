@@ -121,6 +121,9 @@ This check only keeps the kernel's copy loops on addresses it chose to allow. It
 not protection: a program runs in ring 0, in the kernel's address space, and can write anywhere
 itself. The kernel cannot tell a valid buffer from a garbage one inside the permitted range.
 
+A dedicated test program, `programs/tests/sysbounds.mx`, exercises this check against every
+wraparound and edge case; see [`docs/testing.md`](testing.md#test_execpy--running-compiled-programs).
+
 Writing checks the file's permission bits, as `write` does. Reading does not check them, matching
 the shell's `cat`.
 
