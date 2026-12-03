@@ -3330,3 +3330,44 @@ behavior, add a backlog item describing it and stop.
   `BLOCKERS.md`/`CHANGELOG.md`, only the already-known-and-labeled external
   `Mort`-repo citation out of range) and a heading-slug-aware
   link-resolution script (89 links, 0 broken) after the edit.
+
+## Doc quality (found 2026-12-03, done same day)
+- [x] `serial_service()`'s COM1-to-shell path was documented in
+  `docs/architecture.md`'s IRQ1 bullet ("a command typed over the serial
+  line runs through the exact same function as one typed on the keyboard")
+  but that sentence skipped the one case where it doesn't: `serial_refused()`
+  (`kmain.mx:697`-`702`). Found 2026-12-03: every unchecked item in this
+  backlog was still an explicitly out-of-scope code/build.py/QEMU-test/
+  repo-structure change (re-read the whole file to confirm, matching every
+  prior daily pass's finding), so this pass read `ui/borehole.mx`'s lock and
+  sleep screens in full (`ui_compose_lock`/`ui_lock_key`/`ui_open_lock`,
+  `:1630`-`1710`; `ui_compose_sleep`/`ui_open_sleep`, `:1712`-`1732`) looking
+  for behavior the 112-line `docs/borehole-concept.md` — short next to
+  `ui/borehole.mx`'s 1953 lines — hadn't caught, and traced every caller of
+  `serial_refused()` and `g_scene`'s `SC_LOCK`/`SC_SLEEP`/`SC_TERMINATE`
+  values from there. Confirmed in `serial_service()` (`kmain.mx:714`-`738`)
+  that while a graphics build is showing the lock, sleep or terminate
+  screen, each waiting COM1 byte is popped and discarded rather than queued
+  — the escape-sequence decoder is reset (`kmain.mx:722`-`724`) instead of
+  running `serial_decode()`/`key_event()` on it — so nothing typed over the
+  serial line while the screen is sealed can run once it's unsealed, and
+  that this gate is serial-only: `ui_on_key()` still runs the lock screen's
+  own keyboard password entry regardless of `g_scene`. Also confirmed the
+  opposite case, that accepted serial input surfaces the shell
+  (`ui_show_scene(SC_SHELL, false)`, `kmain.mx:728`-`729`) out of Objects,
+  the Machine screen or a core sample, but the `if g_scene != SC_SHELL`
+  check there can never be reached while locked/asleep/terminating, since
+  `serial_refused()` already returned true for those three scenes. Done
+  2026-12-03: added a paragraph to `docs/architecture.md`'s IRQ1 bullet,
+  right after the sentence it extends, citing as above and cross-referencing
+  `docs/accounts.md` for the lock screen's own password check. Doc-only
+  change, no kernel/build.py/UI logic touched. Verified every new
+  `file:line` citation by reading the exact cited lines against current
+  source, and wrote and ran a throwaway citation-range script (651
+  citations across `README.md` + `docs/*.md` + `ARCHITECTURE.md`/
+  `ROADMAP.md`/`DECISIONS.md`/`BLOCKERS.md`/`CHANGELOG.md`, only the
+  already-known-and-labeled external `Mort`-repo citation out of range) and
+  a heading-slug-aware link-resolution script (77 links, 0 broken) after
+  the edit — both narrower counts than the prior pass's own throwaway
+  scripts report, which just reflects a different regex, not a different
+  file set; neither script flagged anything this pass touched.

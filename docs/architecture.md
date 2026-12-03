@@ -144,7 +144,23 @@ it's a repeating `sti`/`cli` toggle now, not a single one-time `sti`):
   path. `key_event()` has a second caller too — `serial_service()`
   (`kmain.mx:735`) feeds it bytes decoded from COM1, so a command typed over
   the serial line runs through the exact same function as one typed on the
-  keyboard.
+  keyboard. But `serial_service()` only calls it when `serial_refused()`
+  (`kmain.mx:697-702`) is false — true whenever a graphics build is showing
+  the lock, sleep or terminate screen (`g_gfx` and `g_scene` is `SC_LOCK`,
+  `SC_SLEEP` or `SC_TERMINATE`) — and while that holds, each waiting COM1
+  byte is popped and thrown away rather than queued: the escape-sequence
+  decoder is reset (`g_ser_esc = 0; g_ser_last_cr = false;`, `kmain.mx:53-54`,
+  `:722-724`) instead of running `serial_decode()`/`key_event()` on it, so
+  nothing typed over the serial line while the screen is sealed can run once
+  it's unsealed. (Keyboard input isn't gated the same way: `ui_on_key()`
+  still runs the lock screen's own password entry — see
+  [`docs/accounts.md`](accounts.md) — whatever `g_scene` is.) When serial
+  input *is* accepted and decodes to a real key while the interface is
+  showing anything other than the shell, it switches straight to the shell
+  scene first (`ui_show_scene(SC_SHELL, false)`, `kmain.mx:728-729`) before
+  running the key — a command arriving over COM1 can surface the shell out
+  of Objects, the Machine screen or a core sample, but never out of lock,
+  sleep or terminate.
 - **IRQ0 (timer, ~100 Hz)** → `timer_isr` (`idt.s:147-155`) → `mort_on_tick` →
   `on_tick()` (`kmain.mx:3458-3463`), which bumps `g_ticks` (backs the
   `uptime` command) and, in graphics mode, calls `ui_tick()`, which drives
