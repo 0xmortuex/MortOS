@@ -35,7 +35,7 @@ recomposed so the readings update:
 | PC speaker on or off | toggles `g_speaker_enabled`, `speaker_stop()` when turning off |
 | Test PC speaker | `speaker_test()` (does nothing while the speaker is off) |
 | Initialize AC97 | `ac97_init()` then `hw_scan_pci()` |
-| Raise audio volume | `ac97_set_volume((g_audio_volume + 25) % 125)` |
+| Raise audio volume | `ac97_set_volume((g_audio_volume + 25) % 125)` — the first press after boot shows `95`, not a multiple of 25; see [`docs/hardware.md`](hardware.md#surfaced-in-the-machine-stratum-uiboreholemx) |
 | Test AC97 tone | `ac97_test_tone()` |
 
 These run inside the keyboard interrupt, like every shell command, so the

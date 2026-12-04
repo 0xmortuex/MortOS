@@ -3371,3 +3371,44 @@ behavior, add a backlog item describing it and stop.
   the edit — both narrower counts than the prior pass's own throwaway
   scripts report, which just reflects a different regex, not a different
   file set; neither script flagged anything this pass touched.
+
+## Doc quality (found 2026-12-04, done same day)
+- [x] `docs/hardware.md`'s note on the Machine stratum's "Raise audio volume"
+  row only described the steady-state cycle (`(g_audio_volume + 25) % 125`
+  through `ac97_set_volume`'s `>100` clamp, "cycles through
+  0/25/50/75/100") but never checked what the *first* press after boot
+  actually produces. Found 2026-12-04: every unchecked item in this
+  backlog was still an explicitly out-of-scope code/build.py/QEMU-test/
+  repo-structure change (re-read the whole file to confirm, matching every
+  prior daily pass's finding), so this pass picked one already-documented
+  numeric claim per major doc and re-derived it from source rather than
+  trusting the prose, the same technique the 2026-08-13 pass used when it
+  first caught the volume-clamp detail. Re-deriving this one found a gap
+  that pass missed: `g_audio_volume` defaults to `70` (`net/audio.mx:5`),
+  not a multiple of 25, and nothing rounds it onto the 25-step grid before
+  cycling starts — confirmed `g_audio_volume` is set in exactly three
+  places (`net/audio.mx:5`/`29`/`35`, plus the read at `ui/borehole.mx:1431`
+  and the cycle computation at `ui/borehole.mx:1530`; grepped
+  `kmain.mx`/`net/*.mx`/`ui/*.mx` to confirm no fourth site). So the
+  Machine stratum's "Raise audio volume" row reads `70` the moment the
+  kernel boots, the first press computes and stores `(70+25)%125 = 95`
+  unclamped (a value the row never shows again), and only the *second*
+  press (`(95+25)%125 = 120`, folded to `100` by the clamp) locks the
+  value onto the `0/25/50/75/100` grid for every press after that —
+  verified by walking the full recurrence in a throwaway script:
+  `70, 95, 100, 0, 25, 50, 75, 100, 0, 25, ...`. Done 2026-12-04: rewrote
+  the paragraph in `docs/hardware.md`'s "Surfaced in the Machine stratum"
+  section to state the real one-time `70 -> 95 -> 100` lead-in before the
+  cycle, cited as above, and added a one-clause pointer from
+  `docs/settings.md`'s "Raise audio volume" row to it. Doc-only change, no
+  kernel logic touched. Verified every new `file:line` citation by reading
+  the exact cited line(s) against current source, hand-computed the new
+  cross-doc anchor against GitHub's slug rule and confirmed it with a
+  throwaway script, and ran a citation-range script scoped to
+  `README.md` + `docs/*.md` + `ARCHITECTURE.md`/`ROADMAP.md`/`DECISIONS.md`/
+  `BLOCKERS.md`/`CHANGELOG.md` (566 `file:line` citations matched this
+  pass's narrower regex, 0 out of range) and a link-resolution script (96
+  links; two pre-existing flagged anchors in `docs/shell.md`/
+  `docs/programs.md` are the same kind of GitHub-slug mismatch prior
+  passes' own scripts have flagged before — not touched by this change —
+  and the new anchor this pass added was not among them).
