@@ -218,12 +218,15 @@ Highest impact first, in dependency order. Sizes are rough estimates in hours.
 ### 8. Fix known memory-safety bugs
 
 - **Missing:** bounds checks on paths and prompts. Reachable overflows are documented in
-  `fs_parent_of`, `path_of`, `draw_prompt`, `read_line` and `sudo` (`BACKLOG.md:1043,930,980,881,1292`).
+  `fs_parent_of`, `path_of`, `draw_prompt`, `read_line` and `sudo` (`BACKLOG.md:1086,969,1021,917,1339`
+  as of 2026-12-07 — these five `BACKLOG.md` line numbers and the `kmain.mx` lines below drift as
+  both files grow; re-check them with the backlog items' own prose, which names each function, if
+  they look wrong again).
 - **Also seen in this audit:** `ls` prints `ui0` instead of `uid  0` for 4-digit sizes (screendump),
   and `cat` of a binary spills across the screen.
 - **Why:** with no memory protection, any overflow corrupts the kernel.
 - **Size:** 3-5 h. **Depends on:** 2 to guard against regressions.
-- **Files:** `kmain.mx:709,1425,1448,1810,2435`.
+- **Files:** `kmain.mx:939,1682,1705,2196,3255`.
 
 ### 9. Run commands outside the keyboard ISR
 

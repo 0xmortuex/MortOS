@@ -914,15 +914,18 @@ behavior, add a backlog item describing it and stop.
   `README.md` + all of `docs/*.md`.
 
 ## Code follow-ups (found 2026-10-05, needs a local QEMU boot test)
-- [ ] `read_line()` (`kmain.mx:1810`-`1858`, syscall 4's line reader) has no
-  80-column wrap check, unlike its sibling `print_inline()`
-  (`kmain.mx:1795`-`1798`) — see the doc-quality item above for the full
+- [ ] `read_line()` (`kmain.mx:2196`-`2243`, syscall 4's line reader) has no
+  80-column wrap check, unlike `print_inline()`'s per-character helper
+  `print_prog_byte()` (`kmain.mx:2171`-`2174`, the guard now lives there, not
+  in `print_inline()` itself) — see the doc-quality item above for the full
   trace and a concrete repro (`exec ask.bin`, type a name of 62+ characters).
   A human could add the same `if g_pcol >= 80 { feed(); g_pcol = 0; }` guard
-  `print_inline` already uses, inside `read_line`'s character-accepted branch
-  (`kmain.mx:1844`-`1850`). Needs a QEMU boot to confirm the wrapped line
-  still echoes correctly and `ask.bin`'s greeting still reads back the full
-  typed name afterward. Found 2026-10-05 while documenting syscall 4.
+  `print_prog_byte` already uses, inside `read_line`'s character-accepted
+  branch (`kmain.mx:2229`-`2235`). Needs a QEMU boot to confirm the wrapped
+  line still echoes correctly and `ask.bin`'s greeting still reads back the
+  full typed name afterward. Found 2026-10-05 while documenting syscall 4;
+  citations re-verified against current source 2026-12-07 (all had drifted
+  from kmain.mx growing in the intervening Borehole-era passes).
 
 ## Doc quality (found 2026-10-06, not yet done)
 - [x] `fs_resolve` (path string -> index) has a documented-nowhere counterpart,
@@ -963,16 +966,18 @@ behavior, add a backlog item describing it and stop.
   `docs/*.md`.
 
 ## Code follow-ups (found 2026-10-06, needs a local QEMU boot test)
-- [ ] `path_of()` (`kmain.mx:1425`-`1443`) writes a directory's full path into
+- [ ] `path_of()` (`kmain.mx:1682`-`1701`) writes a directory's full path into
   its caller's buffer with no length check anywhere in the function — see the
   doc-quality item above for the full trace and a concrete repro (`mkdir`+`cd`
   six levels deep, each directory named with the full 23-character limit,
   overflows the 128-byte `g_cwdpath` global by 17 bytes). A human could add a
   buffer-size parameter (or a hardcoded 128 cap matching `g_cwdpath`, since
-  that's `path_of`'s only caller) and stop early rather than overflow — needs
-  a QEMU boot to confirm deeply-nested `cd`/`pwd` still work up to the new
-  cap and pick a sane truncation/error behavior past it. Found 2026-10-06
-  while documenting `path_of`.
+  every non-recursive call site targets `g_cwdpath`, `kmain.mx:2973`/`3560`)
+  and stop early rather than overflow — needs a QEMU boot to confirm
+  deeply-nested `cd`/`pwd` still work up to the new cap and pick a sane
+  truncation/error behavior past it. Found 2026-10-06 while documenting
+  `path_of`; citation re-verified against current source 2026-12-07
+  (`kmain.mx:1425` had drifted to `1682`).
 
 ## Doc quality (found 2026-10-07, not yet done)
 - [x] The `path_of`/`g_cwdpath` overflow documented 2026-10-06 isn't the only
@@ -1013,7 +1018,7 @@ behavior, add a backlog item describing it and stop.
   links, 0 broken) across `README.md` + all of `docs/*.md`.
 
 ## Code follow-ups (found 2026-10-07, needs a local QEMU boot test)
-- [ ] `draw_prompt()` (`kmain.mx:709`-`727`) copies `g_cwdpath` into a local
+- [ ] `draw_prompt()` (`kmain.mx:939`-`957`) copies `g_cwdpath` into a local
   64-byte `disp` buffer with no length check — see the doc-quality item
   above for the full trace and a concrete repro (`mkdir`+`cd` three levels
   deep under home, each directory named with the full 23-character limit,
@@ -1022,7 +1027,9 @@ behavior, add a backlog item describing it and stop.
   cap nesting depth at creation time) — and ideally the same human pass
   should fix both together, since they share one root cause (no depth cap in
   `fs_create_full`/`fs_mkdir`). Needs a QEMU boot to confirm the shell prompt
-  still renders correctly at the new cap. Found 2026-10-07 while documenting
+  still renders correctly at the new cap. Found 2026-10-07 (citation
+  re-verified against current source 2026-12-07, `kmain.mx:709` had drifted
+  to 939) while documenting
   `draw_prompt`.
 
 ## Doc quality (found 2026-10-08, not yet done)
@@ -1076,20 +1083,24 @@ behavior, add a backlog item describing it and stop.
   of `docs/*.md`.
 
 ## Code follow-ups (found 2026-10-08, needs a local QEMU boot test)
-- [ ] `fs_parent_of` (`kmain.mx:1448`-`1490`) writes a path's final
+- [ ] `fs_parent_of` (`kmain.mx:1705`-`1747`) writes a path's final
   component and its parent prefix into fixed-size stack buffers (a 24-byte
-  `leaf` at both call sites, a local 64-byte `ppath`) with no length check
+  `leaf` at every call site, a local 64-byte `ppath`) with no length check
   anywhere in the function — see the doc-quality item above for the full
   trace and a one-line repro (`mkdir ` + 64 `a`s + `/b`, or a bare 24+
   character name with no `/` at all). A human could add the same kind of
-  bound `fs_resolve` already uses per-component (`kmain.mx:1383`, capping
-  at 23) to both copies in `fs_parent_of`, truncating or rejecting an
-  over-length component before writing it rather than overflowing — ideally
-  as part of the same pass that addresses the `path_of`/`g_cwdpath` and
-  `draw_prompt`/`disp` follow-ups above, since all four share the same
+  bound `fs_resolve` already uses per-component (`kmain.mx:1640`, capping
+  at 23) to every copy in `fs_parent_of`'s callers, truncating or rejecting
+  an over-length component before writing it rather than overflowing —
+  ideally as part of the same pass that addresses the `path_of`/`g_cwdpath`
+  and `draw_prompt`/`disp` follow-ups above, since all four share the same
   missing-bound root cause in different functions. Needs a QEMU boot to
   confirm `mkdir`/`write` still behave correctly for ordinary names after
-  the fix. Found 2026-10-08 while documenting `fs_parent_of`.
+  the fix. Found 2026-10-08 while documenting `fs_parent_of`; re-verified
+  against current source 2026-12-07 (`kmain.mx:1448`-`1490`/`1383` had
+  drifted to `1705`-`1747`/`1640`, and a third `fs_parent_of` call site now
+  exists at `kmain.mx:3118`, alongside the original two at `kmain.mx:1879`
+  and `kmain.mx:2516` — still a 24-byte `leaf` at every one).
 
 ## Doc quality (found 2026-10-09, not yet done)
 - [x] `docs/testing.md`'s `test_fs.py`/`test_exec.py` sections described a
@@ -1325,19 +1336,22 @@ behavior, add a backlog item describing it and stop.
   this change; 0 bad under this run).
 
 ## Code follow-ups (found 2026-10-15, needs a local QEMU boot test)
-- [ ] `sudo`'s password prompt (`kmain.mx:2435`-`2460`) can overflow past
+- [ ] `sudo`'s password prompt (`kmain.mx:3255`-`3280`) can overflow past
   column 79 when the current user's name is long enough — reachable today
   with the default `mortuex` account and a 52+ character password guess;
   see the doc-quality item above for the full trace. A human could give
-  `kread_line()` (`kmain.mx:2935`-`2973`) the same kind of guard
-  `print_inline()` already uses (wrap or stop accepting input once the
-  starting column plus typed length would reach 80), or simplest: have the
-  three `su`/`sudo`/`passwd` call sites pass their prompt's starting column
-  so `kread_line` can cap length itself instead of using one fixed `60` for
-  all three. Needs a QEMU boot to confirm the fix doesn't change the
-  already-correct `su`/`passwd` behavior and that a wrapped/capped `sudo`
+  `kread_line()` (`kmain.mx:3565`-`3602`) the same kind of guard
+  `print_prog_byte()` already uses for program output (wrap or stop
+  accepting input once the starting column plus typed length would reach
+  80), or simplest: have the three `su`/`sudo`/`passwd` call sites pass
+  their prompt's starting column so `kread_line` can cap length itself
+  instead of using one fixed `60` for all three. Needs a QEMU boot to
+  confirm the fix doesn't change the already-correct `su`/`passwd` behavior
+  and that a wrapped/capped `sudo`
   password still authenticates correctly. Found 2026-10-15 while
-  documenting `sudo`'s prompt.
+  documenting `sudo`'s prompt; citations re-verified against current source
+  2026-12-07 (`kmain.mx:2435`-`2460`/`2935`-`2973` had drifted to
+  `3255`-`3280`/`3565`-`3602`).
 
 ## Doc quality (found 2026-10-17, not yet done)
 - [x] `docs/architecture.md`'s boot-chain section cited `boot.s:48-51` for
@@ -3412,3 +3426,55 @@ behavior, add a backlog item describing it and stop.
   `docs/programs.md` are the same kind of GitHub-slug mismatch prior
   passes' own scripts have flagged before — not touched by this change —
   and the new anchor this pass added was not among them).
+
+## Doc quality (found 2026-12-07, done same day)
+- [x] `ROADMAP.md`'s "What's changed since this audit" note (added 2026-11-22)
+  explicitly left the rest of the document's citations untouched, but its own
+  ranked-gap item 8 ("Fix known memory-safety bugs") is not part of the frozen
+  2026-11-08 "Measured" snapshot that note protects — it is a forward-looking
+  pointer into five still-open `BACKLOG.md` items, and both its `BACKLOG.md:`
+  line numbers and its `kmain.mx:` "Files:" line numbers had drifted badly:
+  `kmain.mx` has grown from the 3,629 lines this item was written against to
+  3,809 today, and `BACKLOG.md` itself has grown from 2,145 lines at the
+  audited commit (`git show 83ae7eb:BACKLOG.md | wc -l`) to well over 3,400
+  today. Found 2026-12-07: every other unchecked item in this backlog
+  was still an explicitly out-of-scope code/build.py/QEMU-test/repo-structure
+  change (re-read the whole file to confirm, matching every prior daily
+  pass's finding), so this pass picked a fresh angle — checking a forward
+  reference *into* this backlog, rather than a citation *out* to source —
+  and traced `fs_parent_of`/`path_of`/`draw_prompt`/`read_line`/`sudo` (the
+  five functions ROADMAP.md's item 8 names) to their current locations by
+  reading each one directly: `draw_prompt` `kmain.mx:939`-`957` (was `709`-
+  `727`), `path_of` `kmain.mx:1682`-`1701` (was `1425`-`1443`), `fs_parent_of`
+  `kmain.mx:1705`-`1747` (was `1448`-`1490`), `read_line` `kmain.mx:2196`-
+  `2243` (was `1810`-`1858`), `sudo`'s password prompt `kmain.mx:3255`-`3280`
+  (was `2435`-`2460`). While re-verifying each function's own open `BACKLOG.md`
+  item against current source (not just updating the ROADMAP.md pointer),
+  found two more drifted citations *inside* those items themselves: the
+  `read_line`/`sudo` items each pointed at a wrap-guard they attributed to
+  `print_inline()` (`kmain.mx:1795`-`1798` and, for `kread_line`, `kmain.mx:
+  2935`-`2973`) — tracing `print_inline()` (`kmain.mx:2179`-`2189`) showed the
+  `if g_pcol >= 80 { feed(); g_pcol = 0; }` guard itself has since moved into
+  a helper it calls, `print_prog_byte()` (`kmain.mx:2171`-`2174`), so both
+  items named the wrong function, not just a stale line number; and the
+  `fs_parent_of` item's "24-byte `leaf` at both call sites" is now inaccurate
+  on the count, not just the citation — a third call site exists
+  (`kmain.mx:3118`, alongside the original two at `kmain.mx:1879` and
+  `kmain.mx:2516`), added by one of the file-I/O-syscall passes after this
+  item was written, still a 24-byte `leaf` there too. Done 2026-12-07: fixed
+  all five items' own citations in place, corrected the `print_inline`/
+  `print_prog_byte` attribution in both, corrected the call-site count in
+  `fs_parent_of`'s, and fixed `ROADMAP.md`'s item 8 (`BACKLOG.md:1086,969,
+  1021,917,1339` and `kmain.mx:939,1682,1705,2196,3255`, both lists verified
+  against the files as they stand right now), adding a one-clause note there
+  that these specific numbers are expected to drift again as both files grow
+  and should be re-derived from the named functions rather than trusted
+  blindly. Did not touch any kernel logic, `build.py`, or any other part of
+  `ROADMAP.md` (its frozen "Measured" tables are exactly as the 2026-11-22
+  note left them). Did not check off any of the five `BACKLOG.md` items
+  themselves — the underlying overflow bugs are untouched and still need a
+  human with a local QEMU boot, exactly as before; only their citations
+  changed. Verified every corrected `kmain.mx:` citation by reading the
+  exact cited lines directly against current source (not a range check),
+  and confirmed the five items' current `BACKLOG.md:` line numbers by
+  grepping their own opening lines after editing.
