@@ -3050,21 +3050,26 @@ behavior, add a backlog item describing it and stop.
   change needed. Doc/backlog-only change, no kernel/build.py logic
   touched.
 
-- [ ] CI on `main` is currently red on Windows: the latest run (run #31,
-  commit `9128143`, https://github.com/0xmortuex/MortOS/actions/runs/44917058359)
-  passed every step on `ubuntu-latest` but failed at "Filesystem test
-  (`test_fs.py`)" on `windows-latest`, while every other step on that same
-  run (build, smoke, exec, serial, gfx) passed. `test_fs.py` itself wasn't
-  touched by the commit that triggered the run (a `docs/architecture.md`-
-  only change), so this looks like a pre-existing Windows-specific
-  flake or timing issue in the filesystem/ATA path rather than a
-  regression from that commit — the same general category as the slow-
-  disk-write fix in `9a1e249`, but not necessarily the same bug. A human
-  with a Windows QEMU setup needs to open the run's uploaded
-  `transcripts-windows-latest` artifact (or re-run it) to see which
-  specific `test_fs.py` assertion failed before deciding on a fix. Found
-  2026-11-22 while gathering current CI status for the `ROADMAP.md` note
-  above.
+- [ ] **Superseded — see the 2026-12-08 entry below.** CI on `main` is red
+  on Windows again, but not for the reason first recorded here: the
+  `test_fs.py` flake from run #31 (2026-11-21) never recurred — runs
+  #32-#40 (2026-11-22 to 2026-11-30, 9 runs) all passed both jobs clean.
+  The current failure, reproducible on every run since #42 (2026-12-02)
+  that actually got QEMU installed, is that `qemu-system-i386.exe` exits
+  immediately (code 1, zero bytes on COM1) during `build.py boot-check`
+  itself — the kernel never reaches the shell prompt, so every later step
+  fails as a cascade, not independently. Root cause looks like the
+  `choco install qemu` step in `.github/workflows/ci.yml` pulling
+  Chocolatey's unpinned current `qemu` package, which moved from
+  `v2026.8.11` (the build every passing Windows run through #40 used) to
+  `v2026.12.1` between run #41 (2026-12-01) and run #42 — full trace and
+  the fix recommendation are in the entry below. A human needs to pin that
+  package version (mirroring how `build.py` already pins `MORT_COMMIT`,
+  Limine and xorriso) and confirm it boots again on Windows, or else
+  bisect which `v2026.12.x` QEMU change broke this kernel's boot and
+  report it upstream. Originally found 2026-11-22 while gathering current
+  CI status for the `ROADMAP.md` note above; re-checked and corrected
+  2026-12-08.
 
 ## Doc quality (found 2026-11-26, not yet done)
 - [x] `docs/testing.md` documented `test.py`/`test_fs.py`/`test_exec.py`/
@@ -3478,3 +3483,102 @@ behavior, add a backlog item describing it and stop.
   exact cited lines directly against current source (not a range check),
   and confirmed the five items' current `BACKLOG.md:` line numbers by
   grepping their own opening lines after editing.
+
+## Doc quality (found 2026-12-08, done same day)
+- [x] The CI-status note above (originally added 2026-11-22, describing
+  run #31) had gone stale without anyone updating it: `main` is still red
+  on `windows-latest` today, but for a different, more serious reason, and
+  the note no longer matched reality. Found 2026-12-08: every unchecked
+  item in this backlog was still an explicitly out-of-scope code/
+  build.py/QEMU-test/repo-structure change (re-read the whole file to
+  confirm, matching every prior daily pass's finding), so this pass
+  re-checked the one item here that cites a *live* external fact — CI
+  status — rather than source, since nothing says those stay fixed once
+  written. Pulled every CI run via `gh api repos/0xmortuex/MortOS/
+  actions/runs` and its per-run `/jobs` and `/logs` endpoints and read the
+  actual Windows job logs, not just conclusions:
+  - Runs #32-#40 (2026-11-22 to 2026-11-30,
+    https://github.com/0xmortuex/MortOS/actions/runs/46444583444 is #40)
+    all passed both jobs clean — the run #31 `test_fs.py` flake this note
+    first described never recurred in those 9 runs.
+  - Run #41 (2026-12-01, commit `eb54247`,
+    https://github.com/0xmortuex/MortOS/actions/runs/46673344948) failed
+    on `windows-latest` at a *different* step, "Graphics test
+    (`test_gfx.py`)" — `76 passed, 3 failed`, all three in the same
+    group: `FAIL: deep: Esc reselects the directory just left, 18 levels
+    up`, `FAIL: deep: exactly one bed is marked at every level`, `FAIL:
+    deep: Enter acts on the reselected directory`. Chocolatey's `qemu`
+    package was still `v2026.8.11` here (build `20260811`), the same
+    build run #40 used successfully, so this looks like its own
+    pre-existing flake in the deep-directory-navigation gfx test, not
+    connected to what follows — left as a fresh, unactioned finding
+    rather than folded into the item below.
+  - Run #42 (2026-12-02, commit `58dfef5`,
+    https://github.com/0xmortuex/MortOS/actions/runs/46908367682): the
+    `choco install qemu` step pulled `v2026.12.1` (build `20261201`,
+    Chocolatey has no version pin in `.github/workflows/ci.yml`) — the
+    *first* run to get a `v2026.12.x` QEMU. `windows-latest` now failed at
+    the very first boot step, "Build and boot to the shell"
+    (`build.py boot-check`): `boot-check FAILED: no shell prompt on COM1
+    within 60 s (QEMU exit: 1); COM1 so far:` — the COM1 text is empty,
+    i.e. `qemu-system-i386.exe` produced no serial output at all and
+    exited immediately with code 1 (`build.py:494`-`520` is the
+    `boot_check()` function that prints this). Every step after that one
+    failed too, but only because `.github/workflows/ci.yml` runs each
+    later step under `if: ${{ !cancelled() }}` and each one's own
+    `build.py`/pytest invocation re-builds and re-boots the kernel the
+    same way — this is one failure cascading, not several independent
+    ones.
+  - Run #43 (2026-12-03, commit `6e8543e`,
+    https://github.com/0xmortuex/MortOS/actions/runs/47132607817):
+    Chocolatey tried to fetch `v2026.12.2`'s installer
+    (`qemu-w64-setup-20261202.exe` from `qemu.weilnetz.de`) and the
+    download itself failed with a TLS trust error — QEMU was never
+    installed. An unrelated infra flake (transient CDN/TLS issue), not
+    counted as evidence either way.
+  - Run #44 (2026-12-04, commit `b0bce65`,
+    https://github.com/0xmortuex/MortOS/actions/runs/47359154824):
+    `v2026.12.2` installed successfully this time, and `windows-latest`
+    failed with the identical `boot-check FAILED ... QEMU exit: 1;
+    COM1 so far:` (empty) as run #42.
+  - Run #45 (2026-12-07, commit `a1c12fa`, the current `main` HEAD,
+    https://github.com/0xmortuex/MortOS/actions/runs/47848738033):
+    `v2026.12.5` (build `20261205`) installed, and `windows-latest` failed
+    the same way again.
+
+  So three different `v2026.12.x` Windows QEMU builds (`.1`, `.2`, `.5`)
+  have now each failed the exact same way on first boot, while the one
+  `v2026.8.11` run in this window (#41) got past boot-check fine, and
+  `ubuntu-latest`'s apt-pinned `qemu-system-x86` (`1:10.2.1+ds-1ubuntu3.4`
+  in every run checked, confirmed in run #45's "Install QEMU and xorriso
+  (Linux)" log) has passed every single run in this whole window with no
+  exceptions. `git log --oneline eb54247..a1c12fa` (the four commits that
+  triggered runs #42 through #45: `58dfef5`, `6e8543e`, `b0bce65`,
+  `a1c12fa`) is all `docs:`-only — none touch `build.py`, `boot.s`,
+  `idt.s` or `kmain.mx`'s boot path — so nothing in this repository
+  changed to cause this; the evidence points at a regression (or a new
+  incompatibility with this project's specific `qemu-system-i386.exe
+  -display none -m 256 -accel tcg,tb-size=32 -monitor none -serial
+  file:...` invocation, `build.py:470`, `:500`-`502`) introduced in a QEMU
+  Windows build somewhere between `20260811` and `20261201`. Rewrote the
+  stale item above in place to point here instead of re-describing run
+  #31, and recorded the three-flavors-of-failure trace (version-pin
+  regression, an unrelated deep-gfx-nav flake, an unrelated download
+  flake) so a human doesn't have to re-derive it from the Actions UI.
+  Doc/backlog-only change — did not touch `.github/workflows/ci.yml`,
+  `build.py`, or any kernel source; pinning the `choco install qemu`
+  version is exactly the kind of `build.py`/CI-config change this agent
+  leaves for a human, per `BACKLOG.md`'s own safety rule. Did not run the
+  citation-range or link-resolution scripts this pass — every citation
+  added here is either a `kmain.mx`/`build.py` line already cited
+  elsewhere in this file or a GitHub Actions run URL, neither of which
+  those scripts check, and no `docs/*.md`/`README.md` file was touched.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] Run #41's three `test_gfx.py` "deep" failures (see above) are a
+  distinct, seemingly pre-existing flake in the deep-directory-navigation
+  reselection test, unrelated to the QEMU-version regression this pass
+  focused on — it happened on the known-good `v2026.8.11` build. Worth a
+  human re-running `test_gfx.py` a few times locally (or re-running CI
+  once Windows boots again) to see if it's reproducible or was a one-off
+  timing flake, before deciding whether it needs a fix.
