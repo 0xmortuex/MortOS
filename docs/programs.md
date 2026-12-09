@@ -201,6 +201,19 @@ up from 2 and are not reused.
 pid ends you with status 143. Every other pid, including one that has already exited, is `ESRCH`.
 `BLOCKERS.md` records what is missing for anything more.
 
+`ps` (`programs/ps.mx`, 43 lines) prints the process table one `proc_next` record at a time, under
+the literal header `  PID STATE   STATUS  UID NAME` (`programs/ps.mx:15`). Each row writes PID
+right-aligned to 5 columns, STATE left-padded to 7 (`running` or `exited`), STATUS right-aligned to
+8 (the exit status for an exited record; for a running one, a hardcoded `"       -"` — seven spaces
+and a dash, chosen to land in the same 8-column field rather than computed with `put_u32_w`,
+`programs/ps.mx:31`), UID right-aligned to 4, then NAME (`programs/ps.mx:27`-`39`). With no
+argument, only records where `proc_state(r) == PROC_RUNNING` print (`programs/ps.mx:26`) — in
+practice exactly two, since at most one program is ever alive: the kernel's permanent slot 0 record
+(pid 1, state fixed at `1` by `proc_init`, `kmain.mx:2257`-`2262`) and `ps`'s own record. `ps -a`
+(`programs/ps.mx:6`-`8`) additionally prints every exited record still held in the table — up to the
+7 remaining slots described above, oldest pid overwritten first. Any argument other than exactly
+`-a`, or more than one argument, prints `usage: ps [-a]` and exits 2 (`programs/ps.mx:7`-`11`).
+
 ## `ed`: the line editor
 
 `ed <file>` (`programs/ed.mx`) holds one file in memory and edits it a line at a time at a `: `

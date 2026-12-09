@@ -3582,3 +3582,51 @@ behavior, add a backlog item describing it and stop.
   human re-running `test_gfx.py` a few times locally (or re-running CI
   once Windows boots again) to see if it's reproducible or was a one-off
   timing flake, before deciding whether it needs a fix.
+
+## Doc quality (found 2026-12-09, done same day)
+- [x] `ps` (`programs/ps.mx`, 43 lines) — a complete program that lists the
+  process table — had no usage documentation anywhere in the repo beyond a
+  passing name-drop: `docs/programs.md:52` lists it as "programs only"
+  alongside `kill` and `ed`, but unlike `kill` (which gets its own paragraph
+  under "Processes: what actually exists") `ps` had no description of its
+  `-a` flag, its output columns, or what the default (no-argument) run
+  actually shows. Found 2026-12-09: every unchecked item in this backlog was
+  still an explicitly out-of-scope code/build.py/QEMU-test/repo-structure
+  change (re-read the whole file to confirm, matching every prior daily
+  pass's finding), so this pass looked for source that outgrew its own docs
+  the same way the `ed` and `sysbounds.mx` passes did, and checked the two
+  remaining "programs only" names from `docs/programs.md:52` since `ed` was
+  already fixed on 2026-11-29 — `kill` turned out already documented, `ps`
+  did not. Read `programs/ps.mx` in full and traced its exact output byte
+  for byte: the header string (`programs/ps.mx:15`), the fixed column widths
+  each row writes with `put_u32_w`/`put_pad` (PID 5, STATE 7, STATUS 8, UID
+  4, then NAME with no padding), and the one non-obvious detail — a running
+  process's STATUS field is a hardcoded `"       -"` literal (seven spaces
+  and a dash, `programs/ps.mx:31`) rather than a computed value, sized to
+  land in the same 8-column field `put_u32_w(proc_status(r), 8)` fills for
+  an exited one. Cross-checked the "exactly two rows by default" claim
+  against `proc_init()` (`kmain.mx:2257`-`2262`, the kernel's permanent slot
+  0 record, state fixed at `1`/running, never touched again) and the
+  existing "one permanent kernel record, the running program, and up to 7
+  exited records" description already in this same doc file — confirmed `ps`
+  itself always occupies the "running program" slot while its own syscall
+  loop runs, so a plain `ps` with no disk history ever shows is the kernel
+  plus itself. Also checked the usage-error branch (`programs/ps.mx:7`-`11`):
+  any argument other than exactly `-a`, or more than one argument, prints
+  `usage: ps [-a]` and exits 2. Done 2026-12-09: added a paragraph to
+  `docs/programs.md`'s "Processes: what actually exists" section, right
+  after the existing `kill` paragraph, covering `ps`'s header, column
+  widths, the hardcoded running-status string, the default-vs--a row counts,
+  and the usage-error case. Doc-only change, no kernel/build.py logic
+  touched. Verified every new `file:line` citation by reading the exact
+  cited lines against current source (not a range check), and wrote and ran
+  a throwaway citation-range script (630 citations across `README.md` +
+  `docs/*.md` + `ARCHITECTURE.md`/`ROADMAP.md`/`DECISIONS.md`/`BLOCKERS.md`/
+  `CHANGELOG.md`, 0 out of range among those it could resolve — the external
+  `Mort`-repo citation isn't a local file so it's silently skipped rather
+  than flagged, same net effect as prior passes' explicit label) and a
+  heading-slug link-resolution script (87 links; the same two pre-existing
+  flagged anchors in `docs/shell.md`/`docs/programs.md` noted by the
+  2026-12-04 pass showed up again, untouched by this change, and the link
+  this pass's new paragraph sits near was not among them since the
+  paragraph adds no new links or anchors).
