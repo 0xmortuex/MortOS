@@ -3630,3 +3630,49 @@ behavior, add a backlog item describing it and stop.
   2026-12-04 pass showed up again, untouched by this change, and the link
   this pass's new paragraph sits near was not among them since the
   paragraph adds no new links or anchors).
+
+## Doc quality (found 2026-12-10, done same day)
+- [x] `docs/programs.md:50`-`53` states that `ls`, `cat` and `echo` "exist
+  both as programs and as shell builtins" and that the builtin is "only the
+  fallback" implying the two are interchangeable, but never actually
+  compared their behavior. Found 2026-12-10: every unchecked item in this
+  backlog was still an explicitly out-of-scope code/build.py/QEMU-test/CI
+  change (re-read the whole file to confirm), so this pass went looking for
+  source that had outgrown its own docs, same method as the `ps`/`ed`
+  passes, and checked the one claim in `docs/programs.md` that had never
+  been verified rather than just asserted: whether the builtin fallbacks
+  really are full equivalents of the programs. They are not. Traced each
+  builtin's exact dispatch condition in `run_command_impl` against its
+  matching program: `cat`'s builtin (`kmain.mx:3068`-`3091`) and `echo`'s
+  (`kmain.mx:3435`-`3439`) both match only `starts_with(cmd, "<name> ")`
+  with no `streq(cmd, "<name>")` case, so a bare `cat`/`echo` on a machine
+  that falls back to them (no disk, or a disk image predating
+  `/bin/cat.bin`/`/bin/echo.bin`) falls through to `unknown command`
+  (`kmain.mx:3443`-`3444`) instead of the program's own no-argument
+  behavior (`programs/cat.mx:22`-`25`: prints `usage: cat <file>...`, exits
+  2; `programs/echo.mx:3`-`14`: prints a blank line, exits 0) — confirmed by
+  reading `try_migrated_program` (`kmain.mx:2873`-`2887`, which does gate on
+  `streq(cmd, "cat")`/`streq(cmd, "echo")` to decide whether to *try* the
+  program, a separate, earlier check from the builtin's own dispatch
+  condition it falls through to on failure). `ls`'s builtin
+  (`kmain.mx:2976`-`3027`) does have the matching `streq` case, but — like
+  `cat` — treats everything after `"ls "` as one unsplit path (builtins
+  slice the raw command string directly, e.g. `(cmd as u32 + 4) as *u8` for
+  `cat`, rather than using the `argc`/`argv` word-splitting a program gets),
+  so `ls /bin /home` resolves the literal nonexistent path `/bin /home`
+  (traced through `fs_resolve`, `kmain.mx:1624`-on: it splits only on `/`
+  and NUL, so the embedded space stays inside one path component) and
+  prints `not found: /bin /home`, rather than listing both directories
+  under their own `<dir>:` headers the way `programs/ls.mx:50`-`53` does
+  for more than one argument. Done 2026-12-10: added a "The builtin
+  fallbacks are not full equivalents" subsection to `docs/programs.md`
+  right after the existing `ls`/`cat`/`echo` paragraph, covering all three
+  gaps with the citations above. Doc-only change, no kernel logic touched
+  (the behavior was traced statically from `fs_resolve`'s own split logic
+  and the dispatch `streq`/`starts_with` conditions, not from a QEMU boot,
+  since none of it depends on timing or hardware). Verified every new
+  `file:line` citation by reading the exact cited lines against current
+  source, re-ran the repo-wide citation-range script (unchanged from
+  2026-12-09: 0 out of range) and the heading-slug link script (0 new
+  broken links; the same two pre-existing flagged anchors from prior passes
+  are untouched).

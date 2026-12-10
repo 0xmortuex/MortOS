@@ -52,6 +52,35 @@ present and executable the shell runs the program; the builtin is only the fallb
 with no disk or an older disk image without the program. `ps`, `kill` and `ed` are programs only;
 see [below](#ed-the-line-editor) for `ed`'s commands.
 
+### The builtin fallbacks are not full equivalents
+
+Each builtin slices the raw command string itself (e.g. `(cmd as u32 + 4) as *u8` for `cat`'s
+argument) rather than splitting it into `argc`/`argv` words the way a program does, so it can only
+act on one word, and two of the three have no no-argument case at all:
+
+- **`cat`**: the builtin (`kmain.mx:3068`-`3091`) matches only `starts_with(cmd, "cat ")`, with no
+  `streq(cmd, "cat")` case. A bare `cat` on a machine that falls back to it (no disk, or a disk
+  image predating `/bin/cat.bin`) therefore prints `unknown command` instead of the program's
+  `usage: cat <file>...` (`programs/cat.mx:22`-`25`, exit status 2). The builtin also reads only
+  one file — `cat a b` resolves the literal (nonexistent) filename `"a b"`, since the whole
+  remainder of the line is treated as one path, where the program loops over each argument
+  (`programs/cat.mx:26`-`33`).
+- **`echo`**: the same gap, for the same reason — `starts_with(cmd, "echo ")` (`kmain.mx:3435`-
+  `3439`) with no `streq(cmd, "echo")` case, so a bare `echo` likewise falls through to `unknown
+  command` (`kmain.mx:3443`-`3444`) instead of the program's blank line (`programs/echo.mx:3`-`14`:
+  the argument loop is a no-op when `argc() < 2`, but the trailing `putln("")` always runs, so the
+  program prints an empty line and exits 0 either way).
+- **`ls`**: the builtin (`kmain.mx:2976`-`3027`) does have a `streq(cmd, "ls")` case matching the
+  program's own no-argument default (`programs/ls.mx:42`-`46`, list the cwd), but like `cat` it
+  resolves everything after `"ls "` as a single path. `ls /bin /home` is resolved as the one
+  (nonexistent) path `/bin /home` and prints `not found: /bin /home`, rather than listing both
+  directories under their own `<dir>:` headers the way the program does for more than one argument
+  (`programs/ls.mx:50`-`53`).
+
+All three gaps are reachable only on that same no-disk/stale-disk fallback path, since a current
+disk image always ships `/bin/cat.bin`/`/bin/echo.bin`/`/bin/ls.bin`, and `try_migrated_program`
+(`kmain.mx:2873`-`2887`) runs those instead of ever reaching the builtins above.
+
 `$?` expands to the exit status of the last command. A program sets it to its exit status. A
 command that is not found sets 127. Builtins always set 0, including when they print an error,
 because they have no status of their own.
