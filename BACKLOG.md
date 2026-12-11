@@ -3676,3 +3676,82 @@ behavior, add a backlog item describing it and stop.
   2026-12-09: 0 out of range) and the heading-slug link script (0 new
   broken links; the same two pre-existing flagged anchors from prior passes
   are untouched).
+
+## Doc quality (found 2026-12-11, done same day)
+- [x] The "two pre-existing flagged anchors in `docs/shell.md`/`docs/programs.md`"
+  that the 2026-12-04, 2026-12-09, and 2026-12-10 passes each re-noted as a
+  known, untouched link-check finding without ever resolving it. Found
+  2026-12-11: every unchecked item in this backlog was still an explicitly
+  out-of-scope code/build.py/QEMU-test/repo-structure change (re-read the
+  whole file to confirm, matching every prior daily pass's finding), so this
+  pass finally tracked down what those three passes' own throwaway scripts
+  were actually flagging, instead of re-noting it a fourth time. The two
+  flagged links are `docs/shell.md`'s link to `docs/fs-design.md` using
+  anchor `fs-design.md#26-deletion--documented-limitation` and
+  `docs/programs.md`'s link to `docs/testing.md` using anchor
+  `testing.md#test_execpy--running-compiled-programs` —
+  both anchors have a double hyphen where the target heading has an em dash
+  flanked by spaces (`### 2.6 Deletion — documented limitation`,
+  `` ### `test_exec.py` — running compiled programs ``). Wrote a from-scratch
+  link-resolution script (GitHub-heading-slug rules: strip markdown
+  formatting and punctuation, lowercase, then replace *each* space character
+  with a hyphen) and ran it first with a naive `re.sub(r'\s+', '-', text)`
+  space-collapsing step, which is what reproduced the "flagged" result these
+  three passes kept seeing — but that collapsing step is wrong: GitHub's own
+  anchor slugs do not collapse runs of hyphens (confirmed against this
+  repo's own established, working convention — e.g. `docs/fs-design.md`'s
+  real heading slug for "2.6 Deletion — documented limitation" already
+  renders as the double-hyphen `26-deletion--documented-limitation`, which
+  is exactly the anchor both links use, and every prior pass that *wrote* a
+  new em-dash-heading link in this backlog used the same double-hyphen form
+  and it worked). Fixing just that one collapsing bug in the checker script
+  and re-running it across every `.md` file in the repo: 0 broken links.
+  Net finding: both flagged anchors were correct all along; the three prior
+  passes' own ad hoc verification scripts had the bug, not the docs. No doc
+  or source file needed a change for this half of the pass. Re-ran the
+  corrected link-resolution script one more time after this pass's own
+  change below to confirm it still reports 0 broken links across `README.md`
+  + all of `docs/*.md`.
+- [x] `draw_text_abs` (`kmain.mx:445`-`456`) is dead code with a stale
+  comment claiming an active purpose it no longer has. Found 2026-12-11
+  while looking for a second, more substantive finding after closing out the
+  anchor investigation above: re-ran the "grep every `fn` for call-site
+  count" technique this backlog has used repeatedly (`fs_create`,
+  `font_data.mxinc`, `net/dns.mx`, the `net/*.mx` unused-function cluster,
+  `draw_tab`/`draw_topbar`) across every `.mx` file plus `boot.s` this time —
+  previous passes using this technique predate the Borehole GUI rewrite
+  (2026-11-10), so a fresh sweep was overdue. It turned up `draw_text_abs`:
+  defined once, zero other occurrences of the name anywhere in the tree
+  (`kmain.mx`, every `net/*.mx`, `ui/borehole.mx`, every `programs/*.mx`).
+  Its own comment said it draws text "for desktop chrome" — chrome (window
+  titles, the top bar) that the Borehole rewrite deleted wholesale, per this
+  backlog's existing "OBSOLETE 2026-11-10" entries for `draw_tab`/
+  `open_launcher`/`switch_app`. Confirmed `draw_glyph` itself (the function
+  `draw_text_abs` wraps) is still very much alive, called directly by
+  `ui/borehole.mx` (e.g. `ui/borehole.mx:578`) without going through this
+  wrapper — so Borehole replaced the role, it didn't just lose the caller.
+  Done 2026-12-11: rewrote the comment in place (`kmain.mx:445`, one line
+  before and after so no citation below it shifted — verified `wc -l
+  kmain.mx` is still 3809 lines before and after) to state it's unused and
+  why, with the real replacement (`ui/borehole.mx` calling `draw_glyph`
+  directly) named instead of the stale "desktop chrome" claim. Added a
+  matching paragraph to `docs/architecture.md`'s existing "Orphaned files"
+  section (previously only `font_data.mxinc`), citing the same grep result
+  and the live `draw_glyph` call site. Comment/doc-only change, no kernel
+  logic touched. Verified both new citations against current source and
+  re-ran the corrected link-resolution script (0 broken) and a citation-
+  range script scoped to `README.md` + `docs/*.md` (1366 `file:line`
+  citations checked repo-wide including this backlog's own historical ones;
+  0 out of range among `README.md`/`docs/*.md` — the only out-of-range/
+  missing-file hits are in this file's own pre-rewrite historical entries,
+  e.g. stale `net/settings.mx:` citations from before that file was deleted,
+  which is this document's own established convention of leaving historical
+  citations as they were, not a live-doc defect).
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] `git rm`-ing the `draw_text_abs` function body (`kmain.mx:445`-`456`,
+  now confirmed dead and documented above) is safe for a human to do without
+  a QEMU boot test — deleting an uncalled function changes no behavior — but
+  is left undone here since removing code (as opposed to fixing a comment
+  about it) is outside this docs-only pass's scope. Same category as the
+  already-open `git rm font_data.mxinc` item above.

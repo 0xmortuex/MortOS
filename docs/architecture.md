@@ -394,3 +394,15 @@ since nothing pulls it in, but it's dead weight in the tree. A human could
 safely `git rm` it — deleting an unreferenced file changes no kernel
 behavior — but that's left as a call for a human to make rather than this
 docs-only pass.
+
+`draw_text_abs` (`kmain.mx:445`-`456`) is a leftover from the pre-Borehole
+desktop chrome: it drew window titles and top-bar text at an absolute
+pixel coordinate by calling `draw_glyph` (`kmain.mx:419`) per character.
+Confirmed by grep across every `.mx`/`.s` file that its own `fn` line is
+the only occurrence of the name in the tree — the GUI rewrite that deleted
+the old window chrome (see "Borehole: delete the old GUI..." in `git log`)
+took every caller with it, leaving the function itself behind. `draw_glyph`
+is still very much alive — `ui/borehole.mx` calls it directly (e.g.
+`ui/borehole.mx:578`) instead of going through this wrapper. Safe for a
+human to `git rm` the function; left undone here since removing code is
+outside this pass's docs-only scope.
