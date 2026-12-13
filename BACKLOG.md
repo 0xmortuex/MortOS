@@ -3755,3 +3755,36 @@ behavior, add a backlog item describing it and stop.
   is left undone here since removing code (as opposed to fixing a comment
   about it) is outside this docs-only pass's scope. Same category as the
   already-open `git rm font_data.mxinc` item above.
+
+## Doc quality (found 2026-12-13, done same day)
+- [x] `docs/borehole-concept.md`'s "Navigation" section cited `ui_objects_key`,
+  `ui_core_key`, `ui_machine_key` and `ui_terminate_key` at `ui/borehole.mx:1195`,
+  `:1342`, `:1548` and `:1619` for the claim that Backspace climbs back up exactly
+  like Esc in those four screens — all four citations had drifted from later edits
+  to `ui/borehole.mx` (the real `fn` lines are `1188`, `1333`, `1541` and `1613`).
+  Found 2026-12-13: every unchecked item in this backlog was still an explicitly
+  out-of-scope code/build.py/QEMU-test/CI/repo-structure change (re-read the whole
+  file to confirm, matching every prior daily pass's finding), so this pass grepped
+  every `ui/borehole.mx:` citation across `README.md`/`docs/*.md`/`BACKLOG.md` (the
+  same citation-drift class the 2026-12-11 pass found in `kmain.mx` comments) and
+  checked each one against the current file. Only `docs/borehole-concept.md`'s four
+  key-handler citations had drifted; every other `ui/borehole.mx:` citation in
+  `README.md`/`docs/accounts.md`/`docs/architecture.md`/`docs/hardware.md`/
+  `docs/memory-map.md`/`docs/networking.md`/`docs/programs.md`/`docs/shell.md`
+  (18 more citations, checked by reading the exact cited line in each case, not
+  just a range check) still lands on the function or statement it names. While
+  fixing the citation, re-verified the underlying claim itself is still true by
+  reading all four key handlers (`ui_objects_key` `ui/borehole.mx:1188`-`1196`,
+  `ui_core_key` `:1333`-`1346`, `ui_machine_key` `:1541`-`1549`, `ui_terminate_key`
+  `:1613`-`1625`): each still has `if sc == 1 || sc == 14 { ... }` (scancode 1 is
+  Esc, 14 is Backspace) driving the identical climb-out call the bare Esc case
+  would. Also checked the doc's contrasting claim that the lock screen's Backspace
+  "deletes the last character typed" rather than climbing out: `ui_lock_key`
+  (`ui/borehole.mx:1684`-`1708`) has a separate `sc == 14` branch (`:1695`-`1700`)
+  that decrements `g_lock_len` and redraws the field, with no climb-out call —
+  confirmed accurate, and added this citation to the doc since it previously had
+  none. Done 2026-12-13: fixed all four drifted line numbers in place and added
+  the `ui_lock_key` citation backing the existing contrast sentence. Doc-only
+  change, no kernel/build.py logic touched (the behavior was read statically from
+  the scancode dispatch, not from a QEMU boot). The edited sentence adds no new
+  markdown links or headings, so no link-resolution re-check was needed.
