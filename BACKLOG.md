@@ -3050,26 +3050,25 @@ behavior, add a backlog item describing it and stop.
   change needed. Doc/backlog-only change, no kernel/build.py logic
   touched.
 
-- [ ] **Superseded — see the 2026-12-08 entry below.** CI on `main` is red
-  on Windows again, but not for the reason first recorded here: the
+- [x] **Superseded — see the 2026-12-08 entry below, and now the 2026-12-14
+  entry further down: CI is green on both platforms again.** CI on `main`
+  was red on Windows again, but not for the reason first recorded here: the
   `test_fs.py` flake from run #31 (2026-11-21) never recurred — runs
   #32-#40 (2026-11-22 to 2026-11-30, 9 runs) all passed both jobs clean.
-  The current failure, reproducible on every run since #42 (2026-12-02)
-  that actually got QEMU installed, is that `qemu-system-i386.exe` exits
-  immediately (code 1, zero bytes on COM1) during `build.py boot-check`
-  itself — the kernel never reaches the shell prompt, so every later step
-  fails as a cascade, not independently. Root cause looks like the
-  `choco install qemu` step in `.github/workflows/ci.yml` pulling
+  The failure that followed, reproducible on every run from #42
+  (2026-12-02) through #49 (2026-12-11), was that `qemu-system-i386.exe`
+  exited immediately (code 1, zero bytes on COM1) during `build.py
+  boot-check` itself — the kernel never reached the shell prompt, so every
+  later step failed as a cascade, not independently. Root cause looked
+  like the `choco install qemu` step in `.github/workflows/ci.yml` pulling
   Chocolatey's unpinned current `qemu` package, which moved from
   `v2026.8.11` (the build every passing Windows run through #40 used) to
-  `v2026.12.1` between run #41 (2026-12-01) and run #42 — full trace and
-  the fix recommendation are in the entry below. A human needs to pin that
-  package version (mirroring how `build.py` already pins `MORT_COMMIT`,
-  Limine and xorriso) and confirm it boots again on Windows, or else
-  bisect which `v2026.12.x` QEMU change broke this kernel's boot and
-  report it upstream. Originally found 2026-11-22 while gathering current
-  CI status for the `ROADMAP.md` note above; re-checked and corrected
-  2026-12-08.
+  `v2026.12.1` between run #41 (2026-12-01) and run #42 — full trace in
+  the 2026-12-08 entry below. Run #50 (2026-12-13) got a newer Windows
+  QEMU build and passed both jobs again — see the 2026-12-14 entry further
+  down for the confirming trace. Originally found 2026-11-22 while
+  gathering current CI status for the `ROADMAP.md` note above; re-checked
+  and corrected 2026-12-08; resolved 2026-12-14.
 
 ## Doc quality (found 2026-11-26, not yet done)
 - [x] `docs/testing.md` documented `test.py`/`test_fs.py`/`test_exec.py`/
@@ -3788,3 +3787,69 @@ behavior, add a backlog item describing it and stop.
   change, no kernel/build.py logic touched (the behavior was read statically from
   the scancode dispatch, not from a QEMU boot). The edited sentence adds no new
   markdown links or headings, so no link-resolution re-check was needed.
+
+## Doc quality (found 2026-12-14, done same day)
+- [x] The CI-status thread tracked since 2026-11-21 above (`main` red on
+  `windows-latest` from an upstream QEMU-version regression, most recently
+  detailed in the 2026-12-08 entry above) is resolved: CI is green on both
+  platforms again as of the latest run. Found/confirmed 2026-12-14: every
+  unchecked item in this backlog was still an explicitly out-of-scope
+  code/build.py/QEMU-test/repo-structure change (re-read the whole file to
+  confirm, matching every prior daily pass's finding), so this pass
+  re-checked the one tracked *live* external fact in this backlog — CI
+  status — the same way the 2026-11-22 and 2026-12-08 passes did, since
+  nothing says a red CI stays red once written. Pulled every run via `gh
+  api repos/0xmortuex/MortOS/actions/runs` (branch `main`) and each run's
+  per-job and per-job-log endpoints:
+  - Runs #46-#49 (2026-12-08 to 2026-12-11, commits `3d387c9`/`317def5`/
+    `2d32f1b`/`dced94b`) all failed `windows-latest` the identical way the
+    2026-12-08 entry already described: Chocolatey's `qemu` package stayed
+    at `v2026.12.5` (build `20261205`) across all four runs, and each one's
+    "Build and boot to the shell" step printed `boot-check FAILED: no shell
+    prompt on COM1 within 60 s (QEMU exit: 1); COM1 so far:` (empty) before
+    every later step failed as the same cascade; `ubuntu-latest` passed all
+    four runs cleanly.
+  - Run #50 (2026-12-13, commit `3c6e471`,
+    https://github.com/0xmortuex/MortOS/actions/runs/49124170331):
+    Chocolatey pulled `v2026.12.11` (build `20261211`, installer
+    `qemu-w64-setup-20261211.exe` from `qemu.weilnetz.de`) — the first
+    Windows QEMU build newer than the three (`.1`/`.2`/`.5`) the
+    2026-12-08 entry already confirmed broken — and both jobs passed in
+    full, every step through `test_gfx.py`, on both platforms.
+  This narrows the regression window the 2026-12-08 entry left open:
+  broken on Windows in QEMU `v2026.12.1` through at least `v2026.12.5`,
+  fixed by `v2026.12.11`. No CI run in this repository's history used a
+  Windows QEMU build between `.5` and `.11`, so the exact upstream fix
+  commit stays unknown — not something a docs-only pass can narrow further
+  without triggering extra CI runs, which is outside this agent's scope.
+  `git log --oneline dced94b..3c6e471` is a single `docs:` commit, so
+  nothing in this repository caused the change either way, consistent with
+  the 2026-12-08 entry's own conclusion that this was an upstream QEMU
+  Windows regression, not a MortOS bug. Done 2026-12-14: checked off the
+  original 2026-11-21 tracking item above (it was pointing at a now
+  outdated "CI is red" claim) with a note forward to this entry, rather
+  than editing the 2026-12-08 entry's own prose, since that entry is a
+  direct account of that day's `gh api` output and shouldn't be rewritten
+  to describe a later day's runs. Doc/backlog-only change — did not touch
+  `.github/workflows/ci.yml`, `build.py`, or any kernel source. Did not
+  re-run the citation-range/link-resolution scripts: no `file:line`
+  citation or markdown link was added or changed, only GitHub Actions run
+  IDs and QEMU version strings, which those scripts don't check.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] `ROADMAP.md`'s "What's changed since this audit" CI bullet
+  (`ROADMAP.md:37`-`42`) still names run #31 (2026-11-21) as the latest
+  known CI status, which has been superseded twice over in `BACKLOG.md`
+  since (the 2026-12-08 entry and this 2026-12-14 entry) without
+  `ROADMAP.md` itself being updated to point at either. Worth rewriting
+  that bullet to defer to `BACKLOG.md`'s own CI-status thread instead of
+  repeating a run number that will keep going stale — the same way
+  `ROADMAP.md`'s own "has not been re-walked" note already defers to
+  `BACKLOG.md` for the memory-safety bugs (ranked gap 8).
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake (first
+  noted as a fresh, unactioned finding in the 2026-12-08 entry's own
+  follow-up above) has not recurred in any run since — runs #46-#50 all
+  show `test_gfx.py` passing in full wherever it ran — but five runs over
+  eleven days isn't enough to call it fixed rather than just rare. Still
+  worth a human keeping an eye on it rather than closing the question
+  outright.
