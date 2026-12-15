@@ -3837,7 +3837,7 @@ behavior, add a backlog item describing it and stop.
   IDs and QEMU version strings, which those scripts don't check.
 
 ### Follow-ups found but not actioned (new, for a future pass)
-- [ ] `ROADMAP.md`'s "What's changed since this audit" CI bullet
+- [x] `ROADMAP.md`'s "What's changed since this audit" CI bullet
   (`ROADMAP.md:37`-`42`) still names run #31 (2026-11-21) as the latest
   known CI status, which has been superseded twice over in `BACKLOG.md`
   since (the 2026-12-08 entry and this 2026-12-14 entry) without
@@ -3845,7 +3845,21 @@ behavior, add a backlog item describing it and stop.
   that bullet to defer to `BACKLOG.md`'s own CI-status thread instead of
   repeating a run number that will keep going stale — the same way
   `ROADMAP.md`'s own "has not been re-walked" note already defers to
-  `BACKLOG.md` for the memory-safety bugs (ranked gap 8).
+  `BACKLOG.md` for the memory-safety bugs (ranked gap 8). Done 2026-12-15:
+  rewrote `ROADMAP.md:37`-`47` to drop the hardcoded run #31/`test_fs.py`
+  claim entirely and instead point at `BACKLOG.md`'s CI-status thread by
+  name ("search that file for \"CI-status thread\""), summarizing the
+  thread's latest entry (`BACKLOG.md:3791`-`3838`, 2026-12-14: green on
+  both platforms again, after an upstream QEMU-on-Windows regression in
+  Chocolatey builds `v2026.12.1`-`.5` that the thread traced and confirmed
+  fixed by `v2026.12.11`, run #50, 2026-12-13). Re-verified the cited
+  `BACKLOG.md:3791`-`3838` range still holds that exact entry (re-read it
+  in full) and that the run #50 URL in that entry matches what I quoted.
+  Doc-only change (`ROADMAP.md`), no kernel/build.py/CI-config logic
+  touched. Did not re-run the repo-wide citation-range/link-resolution
+  scripts: the only citations touched are `BACKLOG.md:` line numbers and
+  a GitHub Actions run URL, neither of which those scripts check, and no
+  `docs/*.md`/`README.md` file or markdown link was touched.
 - [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake (first
   noted as a fresh, unactioned finding in the 2026-12-08 entry's own
   follow-up above) has not recurred in any run since — runs #46-#50 all

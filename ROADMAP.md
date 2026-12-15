@@ -36,10 +36,16 @@ count and `file:line` citation below this note is untouched and should be read a
   exist at the repo root, resolving ranked gap 6.
 - **CI** (criterion e, recorded as "the repo has no `.github/`"): `.github/workflows/ci.yml`
   now exists and runs the full boot-test suite on push/PR/dispatch on `ubuntu-latest` and
-  `windows-latest`, resolving ranked gap 3 — but it is not yet green on every target: the
-  latest run on `main` (run #31, commit `9128143`) passed every step on `ubuntu-latest` and
-  failed at "Filesystem test (`test_fs.py`)" on `windows-latest`
-  (https://github.com/0xmortuex/MortOS/actions/runs/44917058359).
+  `windows-latest`, resolving ranked gap 3. Status: deferred to `BACKLOG.md`'s own CI-status
+  thread (search that file for "CI-status thread") rather than named here, since the run number
+  this bullet previously cited (run #31, 2026-11-21) went stale twice over as later runs changed
+  the status without this bullet being updated. As of the thread's latest entry
+  (`BACKLOG.md:3791`-`3838`, 2026-12-14): green on both platforms again, after an upstream
+  QEMU-on-Windows regression (Chocolatey builds `v2026.12.1` through `.5`) that the thread traced
+  and confirmed fixed by `v2026.12.11` (run #50, 2026-12-13,
+  https://github.com/0xmortuex/MortOS/actions/runs/49124170331). The thread also opens with the
+  original run #31 finding this bullet used to carry, at `BACKLOG.md` around 2026-11-21. Re-check
+  the line numbers above against current `BACKLOG.md` if they've drifted.
 - **The GUI this audit measured is gone**: `draw_tab` and `launcher_on_key`, which the "Test
   harness results" section below blames for `test_gfx.py`'s four failures, no longer exist
   anywhere in source (grepped, zero hits) — the Borehole interface (`ui/borehole.mx`) replaced
