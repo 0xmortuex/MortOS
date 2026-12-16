@@ -3867,3 +3867,58 @@ behavior, add a backlog item describing it and stop.
   eleven days isn't enough to call it fixed rather than just rare. Still
   worth a human keeping an eye on it rather than closing the question
   outright.
+
+## Doc quality (found 2026-12-16, done same day)
+- [x] `docs/architecture.md`'s "Borehole interface" section described
+  `restore_desktop()` right after the sentence "Lock and Sleep return to
+  whichever scene opened them (`g_return_scene`)" — reading the two
+  sentences together left the strong impression that `restore_desktop()`
+  is how Lock/Sleep exit. Found 2026-12-16: every unchecked backlog item
+  was still an explicitly out-of-scope code/build.py/QEMU-test change
+  (re-read the whole file to confirm, matching every prior daily pass's
+  finding — citation-range script also re-run fresh this pass: 675
+  citations across `README.md`+`docs/*.md`+`ARCHITECTURE.md`/`ROADMAP.md`/
+  `DECISIONS.md`/`BLOCKERS.md`/`CHANGELOG.md`, 0 out of range beyond the
+  already-known, already-labeled external `mort/parser.py` citation; link
+  check also re-run fresh, 96 relative links, 0 broken beyond the two
+  already-known double-hyphen em-dash anchors noted in earlier entries),
+  so this pass went back to the still-open "dead `restore_desktop()`"
+  Code follow-up (tracked since 2026-11-10) to re-verify it's still
+  accurate before leaving it untouched again, and re-read the actual
+  Lock/Sleep exit paths while there. They don't call `restore_desktop()`
+  at all: a correct password in `ui_lock_key` (`ui/borehole.mx:1688`) and
+  any key on the sleep screen, via `ui_on_key`'s `SC_SLEEP` branch
+  (`ui/borehole.mx:1935`), both call `ui_show_scene(g_return_scene,
+  false)` instead — which can land on any scene, not just the shell
+  gallery. `restore_desktop()` (`ui/borehole.mx:1836`-`1843`) always sets
+  `g_scene = SC_SHELL` unconditionally, so even if something did call it,
+  it couldn't implement "return to whichever scene opened them" — it's a
+  different mechanism for a different, currently-nonexistent caller.
+  Re-confirmed by a fresh grep across every `kmain.mx`/`ui/borehole.mx`/
+  `net/*.mx` line: `restore_desktop` still has exactly one match, its own
+  `fn` line — same finding as 2026-11-10, still true five weeks later.
+  Done 2026-12-16: rewrote the two sentences in `docs/architecture.md` to
+  name the real exit mechanism and both its call sites, then describe
+  `restore_desktop()` as the separate, still-unreferenced function it is,
+  with a pointer to this file's own open Code follow-up rather than
+  guessing at an answer. Doc-only change (`docs/architecture.md`), no
+  kernel/build.py logic touched. Verified both new `ui/borehole.mx`
+  citations (`:1688`, `:1935`) and the `restore_desktop()` range
+  (`:1836`-`1843`) by reading the exact lines against current source, and
+  re-ran both checker scripts after the edit: 678 citations (3 added), 0
+  out of range beyond the one already-known external citation; 96 links,
+  0 broken beyond the two already-known anchors.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The underlying code question this pass left untouched is still
+  open: is `restore_desktop()` (`ui/borehole.mx:1836`-`1843`) a serial-
+  console hook that was meant to land alongside the `feat/boot-tests-ci`
+  serial-input work and didn't, or just a comment describing a plan that
+  never got picked up? A human would need to trace the serial-input
+  handling path (added by `7159acd`) and either wire this in or delete it
+  as dead code, plus a QEMU/serial boot test either way — not a doc fix
+  on its own. Same item first opened 2026-11-10; still true 2026-12-16.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake (tracked
+  since the 2026-12-08 entry) still has not recurred in any run since —
+  unchanged this pass, not re-checked today beyond noting it's still the
+  one open monitoring item in this file.

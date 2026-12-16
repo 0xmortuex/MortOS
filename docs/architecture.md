@@ -326,8 +326,17 @@ slab rather than showing an empty one.
 
 **Lock** checks the typed password against the logged-in account's hash
 (`ui_lock_ok`). **Lock and Sleep** return to whichever scene opened them
-(`g_return_scene`). `restore_desktop()` puts the shell gallery back on screen
-at once, with no reveal, for callers outside the keyboard path.
+(`g_return_scene`) via `ui_show_scene(g_return_scene, false)` — called from
+`ui_lock_key` on a correct password (`ui/borehole.mx:1688`) and from
+`ui_on_key`'s `SC_SLEEP` branch on any key (`ui/borehole.mx:1935`).
+`restore_desktop()` (`ui/borehole.mx:1836`-`1843`) is a different function
+that always jumps straight to the shell gallery, no reveal — its own
+comment says it's "for a caller outside the keyboard path (the serial
+console)", but nothing in `kmain.mx`, `ui/borehole.mx` or any `net/*.mx`
+file calls it (confirmed by grep across the whole `.mx` tree): it is not
+what Lock or Sleep use to return, and currently has no caller at all. See
+`BACKLOG.md`'s "Code follow-ups" for the open question of whether it's a
+planned serial-console hook that hasn't landed yet.
 
 ## Programs and syscalls
 
