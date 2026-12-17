@@ -32,6 +32,17 @@ count and `file:line` citation below this note is untouched and should be read a
   line editor with permission checks (seen in a CI transcript: `ed /denied.txt` →
   `permission denied: /denied.txt`), which also bears on the feature matrix's "Editor: Missing"
   row, and `ps`/`kill` now exist as real `/bin` programs rather than being unimplemented.
+- **Processes and threads** (feature row "Processes and threads", recorded as "Missing | Read: no
+  task structures. One synchronous program. Measured: `ps` gives `unknown command`"): both halves
+  are now stale. A fixed 8-record process table exists (`g_proc`, `kmain.mx:46`) holding pid 1
+  (the kernel, `proc_init`, `kmain.mx:2257`-`2262`) plus the one running program and up to 7
+  exited records (`proc_start`, `kmain.mx:2265`-`2297`; `proc_finish`, `kmain.mx:2312`-`2317`),
+  read by `ps` over syscall 14 (`sys_procnext`, `kmain.mx:2545`-`2561`) and ended by `kill` over
+  syscall 15 (`sys_kill`, `kmain.mx:2563`-`2569`) — and `ps` is the same real `/bin` program the
+  bullet above already covers, not an `unknown command`. Still no scheduler, preemption, or more
+  than one program alive at a time; see `BLOCKERS.md`'s "Process model" section and
+  `docs/programs.md`'s "Processes: what actually exists" section for the exact boundary, and
+  `ARCHITECTURE.md:109` for the one-line summary.
 - **Docs** (criterion f, recorded as "1 of 3"): `CONTRIBUTING.md` and `CHANGELOG.md` both now
   exist at the repo root, resolving ranked gap 6.
 - **CI** (criterion e, recorded as "the repo has no `.github/`"): `.github/workflows/ci.yml`

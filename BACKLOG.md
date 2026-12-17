@@ -3922,3 +3922,55 @@ behavior, add a backlog item describing it and stop.
   since the 2026-12-08 entry) still has not recurred in any run since —
   unchanged this pass, not re-checked today beyond noting it's still the
   one open monitoring item in this file.
+
+## Doc quality (found 2026-12-17, done same day)
+- [x] `ROADMAP.md`'s frozen 2026-11-08 feature matrix still carried a fully
+  stale row: "Processes and threads | Missing | Read: no task structures.
+  One synchronous program. Measured: `ps` gives `unknown command`"
+  (`ROADMAP.md:97`, line number before this pass's edit). Found 2026-12-17:
+  every unchecked backlog item above was still an explicitly out-of-scope
+  code/build.py/QEMU-test change (re-read the whole file to confirm,
+  matching every prior daily pass's finding), so this pass went looking for
+  a feature-matrix row the existing "What's changed since this audit"
+  section (`ROADMAP.md:12`-`53`) hadn't yet caught up to, the same technique
+  that produced several of that section's own bullets. The "Programs" bullet
+  there already flags `ps`/`kill` as real `/bin` programs and the stale
+  "Editor: Missing" row, but never mentioned the separate "Processes and
+  threads" row two lines below it in the matrix, even though the same
+  `ps`-gives-`unknown command` claim it quotes is exactly as stale. Read
+  `kmain.mx`'s process code in full to ground the fix: a real 8-record
+  process table (`g_proc`, `kmain.mx:46`) now exists, populated by
+  `proc_init` (`kmain.mx:2257`-`2262`, the kernel's permanent pid-1 record),
+  `proc_start` (`kmain.mx:2265`-`2297`) and `proc_finish`
+  (`kmain.mx:2312`-`2317`), read by `ps` through syscall 14 (`sys_procnext`,
+  `kmain.mx:2545`-`2561`) and ended by `kill` through syscall 15
+  (`sys_kill`, `kmain.mx:2563`-`2569`) — already documented in full by
+  `docs/programs.md`'s "Processes: what actually exists" section and
+  `BLOCKERS.md`'s "Process model" section, and summarized in
+  `ARCHITECTURE.md:109`, so none of this was new research, just an
+  unflagged cross-reference the ROADMAP amendment section had missed. Still
+  true and unchanged: no scheduler, no preemption, and at most one program
+  alive at a time (confirmed by re-reading `BLOCKERS.md`'s "not real, and
+  not pretended" paragraph). Done 2026-12-17: added a new bullet to
+  `ROADMAP.md`'s "What's changed since this audit" section naming the row
+  and both stale halves, citing every function above plus the three docs
+  that already cover the real behavior — following the section's own
+  established convention of amending via a new dated bullet rather than
+  editing the frozen table itself (same convention used for the CI bullet,
+  2026-12-15 entry above). Doc-only change (`ROADMAP.md`), no kernel/
+  build.py logic touched. Verified every new `kmain.mx:` citation by
+  reading the exact lines against current source (not range-checked only)
+  and re-ran the repo-wide markdown-link resolution check across
+  `README.md` + all of `docs/*.md` + `ROADMAP.md`/`ARCHITECTURE.md`/
+  `BLOCKERS.md`/`CHANGELOG.md`/`DECISIONS.md`: 0 broken relative links. This
+  bullet adds no new link, so no citation-range script was needed beyond
+  the manual line-by-line read.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The underlying code question left open from 2026-11-10/2026-12-16 is
+  still open: is `restore_desktop()` (`ui/borehole.mx:1836`-`1843`) an
+  intended serial-console hook that never got wired in, or dead code? Not
+  re-investigated this pass; carried forward unchanged.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.
