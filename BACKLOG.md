@@ -3974,3 +3974,59 @@ behavior, add a backlog item describing it and stop.
 - [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
   since 2026-12-08, still has not recurred in any run since — unchanged
   this pass, carried forward unchanged as the one open monitoring item.
+
+## Doc quality (found 2026-12-18, done same day)
+- [x] `docs/settings.md` had **zero** `file.mx:line` citations — every other
+  file under `docs/` has dozens (`docs/accounts.md` 70, `docs/shell.md` 141,
+  `docs/networking.md` 87, down to `docs/testing.md`'s smallest at 6), but
+  `settings.md` had none at all, despite describing real functions and
+  globals throughout (`ui_compose_machine()`, `ui_machine_run()`,
+  `ui_clock_text()`, `rtc_reg()`, `g_heap_brk`, `g_our_ip`, etc.) — a direct
+  miss against this file's own rule that "every factual claim in a doc must
+  be grounded in the actual source (cite `file:line`)". Found 2026-12-18:
+  every unchecked backlog item above was still an explicitly out-of-scope
+  code/build.py/QEMU-test change (re-read the whole file to confirm,
+  matching every prior daily pass's finding), so this pass measured
+  citation density across every file in `docs/` with a quick grep count
+  looking for the next uncovered angle, rather than re-running the
+  citation-range/link-resolution checks cold again — `settings.md` stood
+  out immediately. Read every function and global the file names in
+  `ui/borehole.mx` (`ui_compose_machine` `:1441`-`1492`, `ui_ram_mib`
+  `:1367`-`1383`, `ui_machine_uptime` `:1494`-`1497`, `ui_init`'s resolution
+  check `:1865`-`1868`, `ui_fatal` `:87`-`96`, `ui_machine_run`
+  `:1518`-`1531`, `ui_machine_key` `:1541`-`1549`, `ui_clock_text`
+  `:545`-`558`, the `M`-key dispatch `:743` and `:1845`-`1849`) and
+  `kmain.mx` (`g_ticks` `:16`, `g_disk_ok` `:23`, `g_fs_ok` `:24`,
+  `g_heap_base` `:75`, `g_heap_brk` `:77`, `rtc_reg` `:3646`-`3648`,
+  `fs_now` `:1532`-`1538`), plus the `net/*.mx` globals and functions behind
+  every Actions-table row (`net/netapp.mx`, `net/netcfg.mx`,
+  `net/rtl8139.mx`, `net/hci_usb.mx`, `net/hardware.mx`, `net/audio.mx`) to
+  verify each existing claim against current source before citing it — all
+  checked out accurate, no drift found, this was purely a missing-citation
+  gap. Done 2026-12-18: added a `file:line` citation next to every claim in
+  `docs/settings.md`, following this repo's established format (single
+  line in parens, or a `` `:N`-`M` `` range for a cited function/block), and
+  wrote precise sub-ranges (e.g. `ui_init`'s two-line resolution check,
+  not its whole body) where the claim covers only part of a function.
+  Doc-only change (`docs/settings.md`), no kernel/build.py logic touched.
+  Verified every new citation by reading the exact lines against current
+  source (not range-checked only), and wrote a throwaway Python check
+  (not committed) that walked every `file.mx:line` citation across
+  `README.md` + all of `docs/*.md` + `ROADMAP.md`/`ARCHITECTURE.md`/
+  `BLOCKERS.md`/`CHANGELOG.md`/`DECISIONS.md`: 626 citations, 0 out of
+  range (the known external `mort/parser.py` citations use a different
+  `path:N-M` format inside one backtick pair and aren't matched by either
+  this check or the stricter one past passes used, so they're excluded
+  from both the same way). A second throwaway check resolved all 88
+  relative markdown links the same way: 0 newly broken, reproducing the
+  same two already-known double-hyphen em-dash anchors noted in the
+  2026-12-16 entry and no others.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The underlying code question left open from 2026-11-10/2026-12-16 is
+  still open: is `restore_desktop()` (`ui/borehole.mx:1836`-`1843`) an
+  intended serial-console hook that never got wired in, or dead code? Not
+  re-investigated this pass; carried forward unchanged.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.
