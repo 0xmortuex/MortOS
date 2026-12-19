@@ -137,7 +137,11 @@ A directory entry or `stat` result is 40 bytes: `name[24]`, then `type` at +24 (
 +28 (1 running, 2 exited), `status` +32, `uid` +36.
 
 Paths may be absolute or relative to the shell's working directory, up to 63 characters, with each
-component up to 23.
+component up to 23 — enforced by `path_check` (`kmain.mx:2414`-`2435`), which every one of `stat`,
+`readdir`, read file and write file runs before touching the filesystem (`kmain.mx:2468`, `2478`,
+`2497`, `2509`), rejecting a longer path with `-ENAMETOOLONG` first. See
+[`docs/fs-design.md`](fs-design.md) for why this makes the syscall file API immune to an overflow
+that the shell's own `mkdir`/`write` commands do not avoid.
 
 The kernel bounds-checks each pointer a syscall dereferences and returns `-EFAULT` if it fails.
 Every buffer must lie wholly inside `0x00A00000` to `0x00A20000` (the program's image, bss and

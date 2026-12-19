@@ -188,6 +188,20 @@ overflow that already happened reading it in. As with `path_of` and
 layout — not pinned down here, just the two overflows and their one-line
 repros.
 
+This `fs_parent_of` overflow is reachable from the shell but not from a compiled program's file
+syscalls, and that split is deliberate rather than luck: `path_check` (`kmain.mx:2414`-`2435`)
+rejects any path over 63 characters total, or with a component over 23, with `-ENAMETOOLONG`
+*before* the syscall handler it guards ever calls `fs_resolve` or `fs_parent_of` — its own header
+comment names the exact buffers it was sized against (`kmain.mx:2412`-`2413`: "Bounds match the
+kernel's fixed path buffers (fs_parent_of: 64 and 24 bytes)"). All four path-taking syscalls run it
+first (`sys_stat`/`sys_readdir`/`sys_fread`/`sys_fwrite`, `kmain.mx:2468`/`2478`/`2497`/`2509`), so
+`sys_fwrite`'s own `fs_parent_of` call for a new file (`kmain.mx:2516`) can never receive an
+over-length path. `fs_parent_of`'s other two call sites have no such guard: the shell's `mkdir` and
+`write` commands call `fs_mkdir`/`fs_parent_of` directly (`kmain.mx:1879`, `kmain.mx:3118`) with no
+`path_check` anywhere on that path — which is exactly why typing a long `mkdir`/`write` argument at
+the prompt triggers the overflow above while the same path handed to the `write file` syscall
+(documented in [`docs/programs.md`](programs.md#the-syscall-abi)) is rejected cleanly instead.
+
 Everything below was designed against the *actual* Mort compiler
 (`typechecker.py`, `codegen.py` in the separate [Mort](https://github.com/0xmortuex/Mort)
 repo this kernel is written in) and the actual kernel (`kmain.mx`, at the

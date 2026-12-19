@@ -4030,3 +4030,73 @@ behavior, add a backlog item describing it and stop.
 - [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
   since 2026-12-08, still has not recurred in any run since — unchanged
   this pass, carried forward unchanged as the one open monitoring item.
+
+## Doc quality (found 2026-12-19, done same day)
+- [x] `docs/programs.md`'s syscall ABI section already stated the path-length
+  rule ("up to 63 characters, with each component up to 23") but named no
+  function and cited no line — a miss against this file's own grounding
+  rule, and a loose end `docs/fs-design.md`'s `fs_parent_of` overflow
+  writeup (2026-10-08 entry above) left unexplained: that overflow needs an
+  over-length path to reach `fs_parent_of` at all, so why does it hit the
+  shell's `mkdir`/`write` but apparently never the syscall-level `write
+  file`/`stat`/`readdir`/`read file` calls programs use for the exact same
+  operations? Found 2026-12-19: every unchecked backlog item above was
+  still an explicitly out-of-scope code/build.py/QEMU-test change (re-read
+  the whole file to confirm, matching every prior daily pass's finding),
+  and a fresh `fn`-call-site-vs-every-doc name search across
+  `kmain.mx`+`net/*.mx` (472 functions checked this time, including
+  `programs/`/`ui/borehole.mx`) turned up mostly already-known
+  small-accessor false positives, but one real miss: `path_check`
+  (`kmain.mx:2414`-`2435`), a 21-line function with actual logic (not a
+  one-line accessor), referenced by name in zero docs despite enforcing the
+  exact rule `docs/programs.md` already states in prose. Traced it in full:
+  it runs first in all four path-taking syscall handlers — `sys_stat`
+  (`kmain.mx:2467`-`2475`), `sys_readdir` (`kmain.mx:2477`-`2494`),
+  `sys_fread` (`kmain.mx:2496`-`2506`), `sys_fwrite`
+  (`kmain.mx:2508`-`2543`) — at `kmain.mx:2468`/`2478`/`2497`/`2509`, each
+  returning its `-ENAMETOOLONG` (36) or `-EFAULT` (14) immediately on a
+  nonzero result, before `fs_resolve` or `fs_parent_of` ever run. Its own
+  header comment names exactly why: "Bounds match the kernel's fixed path
+  buffers (fs_parent_of: 64 and 24 bytes)" (`kmain.mx:2412`-`2413`) — the
+  same 64-byte `ppath`/24-byte `leaf` buffers the 2026-10-08 overflow
+  writeup already covers. Grepped every call site of `fs_parent_of`
+  (exactly three, confirmed by grep, not an undercount): `fs_mkdir`
+  (`kmain.mx:1879`, no `path_check` anywhere upstream — reached straight
+  from the shell's `mkdir ` dispatch, `kmain.mx:3028`-`3029`), `write`'s
+  create path (`kmain.mx:3118`, same — shell's `write ` dispatch,
+  `kmain.mx:3092`-`3093`, calls `fs_parent_of` directly with no validation
+  of its own), and `sys_fwrite` (`kmain.mx:2516`, reached only after its own
+  `path_check` call at `kmain.mx:2509` has already returned `0`). So the
+  split is exactly as suspected, and deliberate rather than an oversight in
+  one direction or the other: the syscall file API validates length before
+  ever touching the filesystem layer, and the shell's `mkdir`/`write`
+  commands were simply never given the same guard. Done 2026-12-19: added a
+  citation to `path_check` to `docs/programs.md`'s existing path-length
+  sentence, and a new paragraph to `docs/fs-design.md` right after the
+  `fs_parent_of` overflow paragraph it explains, cross-linked both ways.
+  Doc-only change (`docs/programs.md`, `docs/fs-design.md`), no
+  kernel/build.py logic touched — `path_check` and `fs_parent_of` were read,
+  not edited. Verified every new citation by reading the exact lines
+  against current source (not range-checked only), and wrote a throwaway
+  Python link-resolution check (not committed) over `README.md` + all of
+  `docs/*.md`: 0 broken relative links, including the two new ones added
+  this pass.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The underlying code question left open from 2026-11-10/2026-12-16 is
+  still open: is `restore_desktop()` (`ui/borehole.mx:1836`-`1843`) an
+  intended serial-console hook that never got wired in, or dead code? Not
+  re-investigated this pass; carried forward unchanged.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.
+- [ ] `path_check` (`kmain.mx:2414`-`2435`) is itself worth a second look by
+  a human with a local QEMU boot test: it rejects a path over 63 total/23
+  per-component characters with `ENAMETOOLONG`, but `user_str_ok`
+  (`kmain.mx:2394`-`2410`, called first, `kmain.mx:2415`) only checks that
+  the string lies in a permitted range and is NUL-terminated *within* it —
+  not investigated how long a string it tolerates before giving up, so
+  there may be a second, larger bound (or none) interacting with the
+  63-character one in a way this pass did not trace. Doc-only risk, not a
+  known bug — flagged for a future pass to either grounded-document or rule
+  out, not acted on today.
