@@ -202,6 +202,21 @@ over-length path. `fs_parent_of`'s other two call sites have no such guard: the 
 the prompt triggers the overflow above while the same path handed to the `write file` syscall
 (documented in [`docs/programs.md`](programs.md#the-syscall-abi)) is rejected cleanly instead.
 
+`path_check` runs `user_str_ok` (`kmain.mx:2394`-`2410`) first, as a gate: the path pointer must
+name a NUL-terminated string inside one of the two memory ranges a syscall pointer is ever allowed
+to point into (`kmain.mx:2396`-`2399`) before `path_check`'s own 63/23-character walk even starts.
+`user_str_ok` has its own bound on how far it scans for that NUL — not unbounded, and not the same
+63 characters: it stops at the end of whichever range `p` falls in, `0x00A20000` for a pointer in
+the 128 KiB program image/bss/stack range (`kmain.mx:2396`-`2397`) or `0x009F0800` for one in the
+1,792-byte line-buffer/argv range (`kmain.mx:2398`), both named in
+[`docs/programs.md`](programs.md#the-syscall-abi)'s pointer-bounds table. Both figures are larger
+than `path_check`'s 63-character limit, so `user_str_ok`'s bound never becomes the binding one for
+a path that passes: the longest string it will ever hand to `path_check`'s own walk already fails
+that walk's 63-character check first. The only effect of `user_str_ok`'s larger bound is on a
+pointer into the 128 KiB range whose buffer is never NUL-terminated at all — `user_str_ok` scans up
+to the full 131,072 bytes to that range's end before giving up and returning `-EFAULT` (14), a
+bounded but comparatively long scan rather than a second, smaller `ENAMETOOLONG` cutoff.
+
 Everything below was designed against the *actual* Mort compiler
 (`typechecker.py`, `codegen.py` in the separate [Mort](https://github.com/0xmortuex/Mort)
 repo this kernel is written in) and the actual kernel (`kmain.mx`, at the

@@ -4090,7 +4090,7 @@ behavior, add a backlog item describing it and stop.
 - [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
   since 2026-12-08, still has not recurred in any run since — unchanged
   this pass, carried forward unchanged as the one open monitoring item.
-- [ ] `path_check` (`kmain.mx:2414`-`2435`) is itself worth a second look by
+- [x] `path_check` (`kmain.mx:2414`-`2435`) is itself worth a second look by
   a human with a local QEMU boot test: it rejects a path over 63 total/23
   per-component characters with `ENAMETOOLONG`, but `user_str_ok`
   (`kmain.mx:2394`-`2410`, called first, `kmain.mx:2415`) only checks that
@@ -4099,4 +4099,54 @@ behavior, add a backlog item describing it and stop.
   there may be a second, larger bound (or none) interacting with the
   63-character one in a way this pass did not trace. Doc-only risk, not a
   known bug — flagged for a future pass to either grounded-document or rule
-  out, not acted on today.
+  out, not acted on today. **Resolved 2026-12-20** (see entry below): there
+  is a second, larger bound, and it never weakens `path_check`'s own limit.
+
+## Doc quality (found 2026-12-20, done same day)
+- [x] Closed the open question above (carried from 2026-12-19): read
+  `user_str_ok` (`kmain.mx:2394`-`2410`) in full. It gates `path_check` by
+  requiring the pointer to fall in one of the two ranges a syscall pointer
+  may ever point into — `0x00A00000`-`0x00A20000` (128 KiB, the program's
+  image/bss/stack) or `0x009F0100`-`0x009F0800` (1,792 bytes, the line
+  buffer/argv area), both already named in `docs/programs.md`'s
+  pointer-bounds paragraph — then scans forward byte by byte for a NUL,
+  stopping (and returning `false`) at that range's end if it never finds
+  one (`kmain.mx:2396`-`2399` for the range checks, the loop itself
+  `kmain.mx:2404`-`2408`). So its bound is real and finite (131,072 or
+  1,792 bytes depending which range `p` is in), not unbounded and not a
+  fixed constant — but both figures are larger than `path_check`'s own
+  63-character limit, so for any string that actually reaches
+  `path_check`'s component-counting walk, that walk's own 63-character
+  check fires first; `user_str_ok`'s only visible effect is on a pointer
+  into the 128 KiB range whose buffer is never NUL-terminated at all, where
+  it scans up to the full 131,072 bytes before giving up and returning
+  `-EFAULT` (14) — a bounded but comparatively long scan, not a second,
+  smaller `ENAMETOOLONG` cutoff. Verified the two range constants and the
+  loop logic by reading `kmain.mx:2394`-`2410` directly (not summarized
+  from memory) and cross-checked both ranges' sizes and names against
+  `docs/programs.md`'s existing pointer-bounds paragraph (lines 146-151)
+  to confirm consistent terminology before writing the new text. Done
+  2026-12-20: added a paragraph to `docs/fs-design.md` right after the
+  existing `path_check`/`fs_parent_of` paragraph it extends, with the new
+  `kmain.mx:2394`-`2410`, `kmain.mx:2396`-`2397`, and `kmain.mx:2398`
+  citations, cross-linked to `docs/programs.md`'s pointer-bounds table.
+  Doc-only change (`docs/fs-design.md`), no kernel/build.py logic touched —
+  `user_str_ok` and `path_check` were read, not edited. Verified every new
+  citation by reading the exact lines against current source (not
+  range-checked only), and wrote a throwaway Python citation-range check
+  (not committed) over `README.md` + all of `docs/*.md` +
+  `ROADMAP.md`/`ARCHITECTURE.md`/`BLOCKERS.md`/`CHANGELOG.md`/
+  `DECISIONS.md`: 640 `file.mx:line`/`file.s:line`/`file.py:line` citations
+  checked, 0 out of range. A second throwaway check resolved all 75
+  relative markdown links across `README.md` + `docs/*.md`: 0 broken,
+  reproducing the same already-known double-hyphen em-dash anchor noted in
+  past entries and no new breakage.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The underlying code question left open from 2026-11-10/2026-12-16 is
+  still open: is `restore_desktop()` (`ui/borehole.mx:1836`-`1843`) an
+  intended serial-console hook that never got wired in, or dead code? Not
+  re-investigated this pass; carried forward unchanged.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.
