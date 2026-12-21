@@ -4150,3 +4150,84 @@ behavior, add a backlog item describing it and stop.
 - [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
   since 2026-12-08, still has not recurred in any run since — unchanged
   this pass, carried forward unchanged as the one open monitoring item.
+
+## Doc quality (found 2026-12-21, done same day)
+- [x] `docs/architecture.md`'s "console seam" paragraph documented that
+  `put_cell_at`'s graphics branch keeps shell text in `g_cells` regardless of
+  which scene is on screen, but never mentioned that the same `put_cell_at`
+  call also mirrors every cell to COM1 — unconditionally, with no scene gate
+  at all — so the serial side of "the console seam" had no doc anywhere,
+  despite `serial_mirror`, the function that does it, having real,
+  non-trivial logic (row/column tracking, backspace-based resync, a control-
+  byte substitution) that no doc named by that function. Found 2026-12-21:
+  every unchecked backlog item above was still an explicitly out-of-scope
+  code/build.py/QEMU-test change (re-read the whole file to confirm,
+  matching every prior daily pass's finding), so this pass ran the usual
+  `fn`-name-vs-every-doc search across `kmain.mx`+`net/*.mx`+`ui/borehole.mx`+
+  `programs/**/*.mx` (474 functions checked) and, among the usual small-
+  accessor false positives, found a cluster worth reading in full: `serial_
+  putc`/`serial_newline`/`serial_mirror`/`enable_cursor` (`kmain.mx:576`-
+  `623`). Traced `serial_mirror`'s only caller, `put_cell_at`
+  (`kmain.mx:752`-`759`): it calls `serial_mirror(row, col, ch)` at
+  `kmain.mx:753`, *before* branching on `g_gfx`, so every cell write reaches
+  COM1 whether or not graphics mode is active. Cross-checked that against
+  `ui_put_cell` (`ui/borehole.mx:581`-`590`), which keeps every cell in
+  `g_cells` unconditionally but only calls `ui_cell_draw` — the actual pixel
+  paint — when `g_scene == SC_SHELL && !g_wipe_on` (`:588`-`589`): the scene
+  gate decides only what gets drawn, never what gets mirrored to serial. Net
+  effect, previously undocumented: a COM1 session can run shell commands and
+  read their full output while the display shows the surface, Objects, a
+  core sample, or the lock screen — none of which pause or redirect the
+  mirror. Also read `clear_screen`/`scroll_up`/`move_cursor`
+  (`kmain.mx:793`-`801`, `:805`-`824`, `:896`-`906`) end to end looking for a
+  matching serial branch and found none in any of the three — only
+  `put_cell_at` and `feed()` (`kmain.mx:827`-`835`) ever touch
+  `g_ser_row`/`g_ser_col` (`kmain.mx:51`-`52`) — so `clear` has no effect on
+  COM1 at all; the next mirrored cell just resyncs to its own row/column with
+  nothing marking where a clear happened. Done 2026-12-21: added a new
+  paragraph to `docs/architecture.md` right after the existing "console
+  seam" paragraph it extends, naming `serial_mirror`'s resync algorithm (new
+  row -> CRLF via `serial_newline`, `kmain.mx:598`-`602`; column change ->
+  padding spaces or backspaces; any byte below 32 or equal to 127 ->
+  substituted with `?`, `kmain.mx:617`-`618`) and the scene-independence
+  finding above, all cited. Doc-only change (`docs/architecture.md`), no
+  kernel/build.py logic touched — every function named was read, not edited.
+  Verified every new `file:line` citation by reading the exact lines against
+  current source line-by-line (not range-checked only; caught and fixed one
+  of my own draft citations this way — `feed()`'s closing brace is
+  `kmain.mx:835`, not `:836`, a blank line, before committing) and re-ran a
+  throwaway link-resolution check over `README.md` + all of `docs/*.md` +
+  `ROADMAP.md`/`ARCHITECTURE.md`/`BLOCKERS.md`/`CHANGELOG.md`/`DECISIONS.md`:
+  0 broken relative links (this pass added none). Also noticed in passing,
+  but did not act on since it's a separate, smaller issue: `BLOCKERS.md`'s
+  "Compiler checked" line cites an absolute local path
+  (`` `C:\Claude code free\Mort` ``) specific to the file's original human
+  author's own machine, rather than the reproducible pinned-commit citation
+  `ROADMAP.md:135` already uses for the identical fact (`build.py`'s
+  `MORT_COMMIT`, `build.py:36`) — left as a follow-up below rather than
+  risking two unrelated edits in one commit.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The underlying code question left open from 2026-11-10/2026-12-16 is
+  still open: is `restore_desktop()` (`ui/borehole.mx:1836`-`1843`) an
+  intended serial-console hook that never got wired in, or dead code? Not
+  re-investigated this pass; carried forward unchanged. (Worth noting: this
+  pass established that COM1 output already reaches the shell seamlessly
+  through `put_cell_at`/`serial_mirror` with no scene gate at all, regardless
+  of what `restore_desktop()` does or doesn't do — so whatever gap
+  `restore_desktop()` was meant to fill, it is not shell-output mirroring,
+  which was never missing.)
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.
+- [ ] `BLOCKERS.md`'s "Compiler checked" line (just above the Language gaps
+  table) cites `` `C:\Claude code free\Mort` `` — an absolute path on the
+  file's original author's own machine, meaningless to any other reader and
+  unverifiable from this repo. `ROADMAP.md:135` already states the identical
+  fact (the Mort compiler commit this repo's language-gap claims were
+  checked against) in a reproducible form: the pinned
+  [Mort compiler](https://github.com/0xmortuex/Mort) repo at the commit
+  `build.py`'s `MORT_COMMIT` constant names (`build.py:36`), currently
+  `69c7052`. A future pass could reword `BLOCKERS.md`'s line to match — small
+  enough to do alongside its own next content change, or standalone. Found
+  2026-12-21 while looking for fresh doc gaps.

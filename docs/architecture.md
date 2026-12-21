@@ -305,6 +305,26 @@ shell is on screen. That is why leaving the shell loses nothing, and why output
 produced before the first frame still appears. A cell is 10x20 px, so the
 console fills 800x500 inside the gallery.
 
+**The same seam reaches COM1.** `put_cell_at` mirrors every cell to the serial
+port before its `g_gfx` branch (`serial_mirror(row, col, ch)`, `kmain.mx:753`,
+unconditional) — so COM1 gets the shell's output in the same cases `g_cells`
+does: regardless of `g_gfx`, and regardless of which scene is current, since
+`ui_put_cell`'s scene gate (`g_scene == SC_SHELL && !g_wipe_on`,
+`ui/borehole.mx:588`-`589`) only decides whether to *paint* the cell, not
+whether `put_cell_at` mirrors it. A COM1 session can run shell commands and
+read their output in full while the display shows the surface, Objects, a
+core sample or the lock screen. `serial_mirror` (`kmain.mx:604`-`623`) tracks
+the last cell it sent (`g_ser_row`/`g_ser_col`, `kmain.mx:51`-`52`): a new row
+sends CRLF (`serial_newline`, `kmain.mx:598`-`602`) and a changed column pads
+with spaces or backspaces to reach the new one, substituting `?` for any byte
+below 32 or equal to 127 so a raw control byte never reaches the far end as
+one (`kmain.mx:617`-`618`). Only `put_cell_at` and `feed()`
+(`kmain.mx:827`-`835`, which calls `serial_newline` directly) touch this
+state — `clear_screen`, `scroll_up` and `move_cursor`
+(`kmain.mx:793`-`801`, `:805`-`824`, `:896`-`906`) have no serial branch at
+all, so `clear` has no effect on COM1: the next mirrored cell just resyncs to
+its own row and column, with nothing marking where a clear happened.
+
 **Keys.** `key_event()` calls `ui_on_key(sc)` first. In the shell gallery only Esc
 is taken; everything else returns `false` and reaches the normal shell path.
 Every other scene consumes all keys. A key pressed during a reveal finishes the
