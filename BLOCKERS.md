@@ -29,7 +29,8 @@ program can be alive, and it is the caller of every syscall. The consequences:
 
 ## Language gaps that shaped the ABI
 
-Compiler checked: `C:\Claude code free\Mort` at `69c7052`.
+Compiler checked: the pinned [Mort compiler](https://github.com/0xmortuex/Mort) repo at the
+commit `build.py`'s `MORT_COMMIT` names (`build.py:36`), currently `69c7052`.
 
 | Gap | Measured | What it forces |
 |---|---|---|

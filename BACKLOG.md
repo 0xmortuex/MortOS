@@ -4220,7 +4220,7 @@ behavior, add a backlog item describing it and stop.
 - [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
   since 2026-12-08, still has not recurred in any run since — unchanged
   this pass, carried forward unchanged as the one open monitoring item.
-- [ ] `BLOCKERS.md`'s "Compiler checked" line (just above the Language gaps
+- [x] `BLOCKERS.md`'s "Compiler checked" line (just above the Language gaps
   table) cites `` `C:\Claude code free\Mort` `` — an absolute path on the
   file's original author's own machine, meaningless to any other reader and
   unverifiable from this repo. `ROADMAP.md:135` already states the identical
@@ -4230,4 +4230,12 @@ behavior, add a backlog item describing it and stop.
   `build.py`'s `MORT_COMMIT` constant names (`build.py:36`), currently
   `69c7052`. A future pass could reword `BLOCKERS.md`'s line to match — small
   enough to do alongside its own next content change, or standalone. Found
-  2026-12-21 while looking for fresh doc gaps.
+  2026-12-21 while looking for fresh doc gaps. Done 2026-12-22: reworded
+  `BLOCKERS.md:32` to the same reproducible form `ROADMAP.md:135` already
+  uses — "the pinned [Mort compiler](https://github.com/0xmortuex/Mort) repo
+  at the commit `build.py`'s `MORT_COMMIT` names (`build.py:36`), currently
+  `69c7052`" — in place of the stale local path. Verified `build.py:36` is
+  still `MORT_COMMIT = "69c7052bf6aa2b35b7eaac4eaca46e59eb8e9ae8"` (matches
+  the `69c7052` short form both files already quote) and grepped the repo's
+  `*.md` files for the old path string to confirm no other copy remains.
+  Comment/doc-only change (`BLOCKERS.md`), no kernel/build.py logic touched.
