@@ -144,7 +144,23 @@ it's a repeating `sti`/`cli` toggle now, not a single one-time `sti`):
   path. `key_event()` has a second caller too — `serial_service()`
   (`kmain.mx:735`) feeds it bytes decoded from COM1, so a command typed over
   the serial line runs through the exact same function as one typed on the
-  keyboard.
+  keyboard. But `serial_service()` only calls it when `serial_refused()`
+  (`kmain.mx:697-702`) is false — true whenever a graphics build is showing
+  the lock, sleep or terminate screen (`g_gfx` and `g_scene` is `SC_LOCK`,
+  `SC_SLEEP` or `SC_TERMINATE`) — and while that holds, each waiting COM1
+  byte is popped and thrown away rather than queued: the escape-sequence
+  decoder is reset (`g_ser_esc = 0; g_ser_last_cr = false;`, `kmain.mx:53-54`,
+  `:722-724`) instead of running `serial_decode()`/`key_event()` on it, so
+  nothing typed over the serial line while the screen is sealed can run once
+  it's unsealed. (Keyboard input isn't gated the same way: `ui_on_key()`
+  still runs the lock screen's own password entry — see
+  [`docs/accounts.md`](accounts.md) — whatever `g_scene` is.) When serial
+  input *is* accepted and decodes to a real key while the interface is
+  showing anything other than the shell, it switches straight to the shell
+  scene first (`ui_show_scene(SC_SHELL, false)`, `kmain.mx:728-729`) before
+  running the key — a command arriving over COM1 can surface the shell out
+  of Objects, the Machine screen or a core sample, but never out of lock,
+  sleep or terminate.
 - **IRQ0 (timer, ~100 Hz)** → `timer_isr` (`idt.s:147-155`) → `mort_on_tick` →
   `on_tick()` (`kmain.mx:3458-3463`), which bumps `g_ticks` (backs the
   `uptime` command) and, in graphics mode, calls `ui_tick()`, which drives
@@ -289,6 +305,26 @@ shell is on screen. That is why leaving the shell loses nothing, and why output
 produced before the first frame still appears. A cell is 10x20 px, so the
 console fills 800x500 inside the gallery.
 
+**The same seam reaches COM1.** `put_cell_at` mirrors every cell to the serial
+port before its `g_gfx` branch (`serial_mirror(row, col, ch)`, `kmain.mx:753`,
+unconditional) — so COM1 gets the shell's output in the same cases `g_cells`
+does: regardless of `g_gfx`, and regardless of which scene is current, since
+`ui_put_cell`'s scene gate (`g_scene == SC_SHELL && !g_wipe_on`,
+`ui/borehole.mx:588`-`589`) only decides whether to *paint* the cell, not
+whether `put_cell_at` mirrors it. A COM1 session can run shell commands and
+read their output in full while the display shows the surface, Objects, a
+core sample or the lock screen. `serial_mirror` (`kmain.mx:604`-`623`) tracks
+the last cell it sent (`g_ser_row`/`g_ser_col`, `kmain.mx:51`-`52`): a new row
+sends CRLF (`serial_newline`, `kmain.mx:598`-`602`) and a changed column pads
+with spaces or backspaces to reach the new one, substituting `?` for any byte
+below 32 or equal to 127 so a raw control byte never reaches the far end as
+one (`kmain.mx:617`-`618`). Only `put_cell_at` and `feed()`
+(`kmain.mx:827`-`835`, which calls `serial_newline` directly) touch this
+state — `clear_screen`, `scroll_up` and `move_cursor`
+(`kmain.mx:793`-`801`, `:805`-`824`, `:896`-`906`) have no serial branch at
+all, so `clear` has no effect on COM1: the next mirrored cell just resyncs to
+its own row and column, with nothing marking where a clear happened.
+
 **Keys.** `key_event()` calls `ui_on_key(sc)` first. In the shell gallery only Esc
 is taken; everything else returns `false` and reaches the normal shell path.
 Every other scene consumes all keys. A key pressed during a reveal finishes the
@@ -310,8 +346,28 @@ slab rather than showing an empty one.
 
 **Lock** checks the typed password against the logged-in account's hash
 (`ui_lock_ok`). **Lock and Sleep** return to whichever scene opened them
-(`g_return_scene`). `restore_desktop()` puts the shell gallery back on screen
-at once, with no reveal, for callers outside the keyboard path.
+(`g_return_scene`) via `ui_show_scene(g_return_scene, false)` — called from
+`ui_lock_key` on a correct password (`ui/borehole.mx:1688`) and from
+`ui_on_key`'s `SC_SLEEP` branch on any key (`ui/borehole.mx:1935`).
+`restore_desktop()` (`ui/borehole.mx:1836`-`1843`) is a different function
+that always jumps straight to the shell gallery, no reveal — its own
+comment says it's "for a caller outside the keyboard path (the serial
+console)", but nothing in `kmain.mx`, `ui/borehole.mx` or any `net/*.mx`
+file calls it (confirmed by grep across the whole `.mx` tree): it is not
+what Lock or Sleep use to return, and currently has no caller at all.
+This is confirmed dead, superseded code, not an unwired hook: the one
+call site that matches its own stated purpose exists and uses a
+different function. `serial_service()` (`kmain.mx:714`-`742`), the idle-
+loop function that brings waiting COM1 input to the shell from whatever
+scene is on screen, does exactly what `restore_desktop()`'s comment
+describes — forcing the shell up for a caller outside the keyboard path —
+but does it by calling `ui_show_scene(SC_SHELL, false)` (`kmain.mx:729`)
+instead, the same function Lock and Sleep use to return. `ui_show_scene`
+(`ui/borehole.mx:1802`-`1811`) composes the shell and then runs the
+normal animated reveal (`ui_reveal`, called at `ui/borehole.mx:1810`),
+so a command typed over serial while another scene is showing still
+briefly plays the reveal wipe before the shell appears — `restore_desktop()`'s
+reveal-free jump was never used for this or anything else.
 
 ## Programs and syscalls
 
@@ -378,3 +434,15 @@ since nothing pulls it in, but it's dead weight in the tree. A human could
 safely `git rm` it — deleting an unreferenced file changes no kernel
 behavior — but that's left as a call for a human to make rather than this
 docs-only pass.
+
+`draw_text_abs` (`kmain.mx:445`-`456`) is a leftover from the pre-Borehole
+desktop chrome: it drew window titles and top-bar text at an absolute
+pixel coordinate by calling `draw_glyph` (`kmain.mx:419`) per character.
+Confirmed by grep across every `.mx`/`.s` file that its own `fn` line is
+the only occurrence of the name in the tree — the GUI rewrite that deleted
+the old window chrome (see "Borehole: delete the old GUI..." in `git log`)
+took every caller with it, leaving the function itself behind. `draw_glyph`
+is still very much alive — `ui/borehole.mx` calls it directly (e.g.
+`ui/borehole.mx:578`) instead of going through this wrapper. Safe for a
+human to `git rm` the function; left undone here since removing code is
+outside this pass's docs-only scope.

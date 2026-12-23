@@ -49,7 +49,37 @@ From the shell, type its name: the lookup tries `<name>`, `/bin/<name>`, `<name>
 
 `ls`, `cat` and `echo` exist both as programs and as shell builtins. When `/bin/<name>.bin` is
 present and executable the shell runs the program; the builtin is only the fallback for a machine
-with no disk or an older disk image without the program. `ps`, `kill` and `ed` are programs only.
+with no disk or an older disk image without the program. `ps`, `kill` and `ed` are programs only;
+see [below](#ed-the-line-editor) for `ed`'s commands.
+
+### The builtin fallbacks are not full equivalents
+
+Each builtin slices the raw command string itself (e.g. `(cmd as u32 + 4) as *u8` for `cat`'s
+argument) rather than splitting it into `argc`/`argv` words the way a program does, so it can only
+act on one word, and two of the three have no no-argument case at all:
+
+- **`cat`**: the builtin (`kmain.mx:3068`-`3091`) matches only `starts_with(cmd, "cat ")`, with no
+  `streq(cmd, "cat")` case. A bare `cat` on a machine that falls back to it (no disk, or a disk
+  image predating `/bin/cat.bin`) therefore prints `unknown command` instead of the program's
+  `usage: cat <file>...` (`programs/cat.mx:22`-`25`, exit status 2). The builtin also reads only
+  one file — `cat a b` resolves the literal (nonexistent) filename `"a b"`, since the whole
+  remainder of the line is treated as one path, where the program loops over each argument
+  (`programs/cat.mx:26`-`33`).
+- **`echo`**: the same gap, for the same reason — `starts_with(cmd, "echo ")` (`kmain.mx:3435`-
+  `3439`) with no `streq(cmd, "echo")` case, so a bare `echo` likewise falls through to `unknown
+  command` (`kmain.mx:3443`-`3444`) instead of the program's blank line (`programs/echo.mx:3`-`14`:
+  the argument loop is a no-op when `argc() < 2`, but the trailing `putln("")` always runs, so the
+  program prints an empty line and exits 0 either way).
+- **`ls`**: the builtin (`kmain.mx:2976`-`3027`) does have a `streq(cmd, "ls")` case matching the
+  program's own no-argument default (`programs/ls.mx:42`-`46`, list the cwd), but like `cat` it
+  resolves everything after `"ls "` as a single path. `ls /bin /home` is resolved as the one
+  (nonexistent) path `/bin /home` and prints `not found: /bin /home`, rather than listing both
+  directories under their own `<dir>:` headers the way the program does for more than one argument
+  (`programs/ls.mx:50`-`53`).
+
+All three gaps are reachable only on that same no-disk/stale-disk fallback path, since a current
+disk image always ships `/bin/cat.bin`/`/bin/echo.bin`/`/bin/ls.bin`, and `try_migrated_program`
+(`kmain.mx:2873`-`2887`) runs those instead of ever reaching the builtins above.
 
 `$?` expands to the exit status of the last command. A program sets it to its exit status. A
 command that is not found sets 127. Builtins always set 0, including when they print an error,
@@ -107,7 +137,11 @@ A directory entry or `stat` result is 40 bytes: `name[24]`, then `type` at +24 (
 +28 (1 running, 2 exited), `status` +32, `uid` +36.
 
 Paths may be absolute or relative to the shell's working directory, up to 63 characters, with each
-component up to 23.
+component up to 23 — enforced by `path_check` (`kmain.mx:2414`-`2435`), which every one of `stat`,
+`readdir`, read file and write file runs before touching the filesystem (`kmain.mx:2468`, `2478`,
+`2497`, `2509`), rejecting a longer path with `-ENAMETOOLONG` first. See
+[`docs/fs-design.md`](fs-design.md) for why this makes the syscall file API immune to an overflow
+that the shell's own `mkdir`/`write` commands do not avoid.
 
 The kernel bounds-checks each pointer a syscall dereferences and returns `-EFAULT` if it fails.
 Every buffer must lie wholly inside `0x00A00000` to `0x00A20000` (the program's image, bss and
@@ -119,6 +153,9 @@ instead lie in `0x009F0100` to `0x009F0800`, the line buffer and argv area. Resu
 This check only keeps the kernel's copy loops on addresses it chose to allow. It is a range test,
 not protection: a program runs in ring 0, in the kernel's address space, and can write anywhere
 itself. The kernel cannot tell a valid buffer from a garbage one inside the permitted range.
+
+A dedicated test program, `programs/tests/sysbounds.mx`, exercises this check against every
+wraparound and edge case; see [`docs/testing.md`](testing.md#test_execpy--running-compiled-programs).
 
 Writing checks the file's permission bits, as `write` does. Reading does not check them, matching
 the shell's `cat`.
@@ -196,6 +233,56 @@ up from 2 and are not reused.
 `kill` therefore has three real outcomes. Killing pid 1 is refused with `EPERM`. Killing your own
 pid ends you with status 143. Every other pid, including one that has already exited, is `ESRCH`.
 `BLOCKERS.md` records what is missing for anything more.
+
+`ps` (`programs/ps.mx`, 43 lines) prints the process table one `proc_next` record at a time, under
+the literal header `  PID STATE   STATUS  UID NAME` (`programs/ps.mx:15`). Each row writes PID
+right-aligned to 5 columns, STATE left-padded to 7 (`running` or `exited`), STATUS right-aligned to
+8 (the exit status for an exited record; for a running one, a hardcoded `"       -"` — seven spaces
+and a dash, chosen to land in the same 8-column field rather than computed with `put_u32_w`,
+`programs/ps.mx:31`), UID right-aligned to 4, then NAME (`programs/ps.mx:27`-`39`). With no
+argument, only records where `proc_state(r) == PROC_RUNNING` print (`programs/ps.mx:26`) — in
+practice exactly two, since at most one program is ever alive: the kernel's permanent slot 0 record
+(pid 1, state fixed at `1` by `proc_init`, `kmain.mx:2257`-`2262`) and `ps`'s own record. `ps -a`
+(`programs/ps.mx:6`-`8`) additionally prints every exited record still held in the table — up to the
+7 remaining slots described above, oldest pid overwritten first. Any argument other than exactly
+`-a`, or more than one argument, prints `usage: ps [-a]` and exits 2 (`programs/ps.mx:7`-`11`).
+
+## `ed`: the line editor
+
+`ed <file>` (`programs/ed.mx`) holds one file in memory and edits it a line at a time at a `: `
+prompt — no screen redraw, no cursor, one command per line. Wrong argument count prints
+`usage: ed <file>` and exits 2 (`programs/ed.mx:191`-`195`).
+
+`load()` (`programs/ed.mx:47`-`98`) reads the file through `fs_read`, splitting on `\n` and
+dropping `\r`. A missing file (`ENOENT`) is a new, empty document ("new file"); any other read
+error prints it and `ed` exits 1 before the edit loop starts (`programs/ed.mx:196`-`199`). The
+in-memory buffer is fixed at 200 lines of up to 120 characters each (`MAX_LINES`/`LINE_MAX`,
+`programs/ed.mx:13`-`14`) — a file over either limit fails to load with `"ed: file has more than
+200 lines"` or `"ed: file has a line over 120 characters"` (`programs/ed.mx:69`-`79`), and `ed`
+cannot open it at all, not even read-only.
+
+Commands, read at the prompt (`programs/ed.mx:200`-`245`):
+
+| Command | Does |
+|---|---|
+| `l` | List every line, numbered from 1 (`list()`, `programs/ed.mx:181`-`189`) |
+| `a` | Append lines at the end; a line that is exactly `.` ends input (`input_lines()`, `programs/ed.mx:140`-`155`) |
+| `i N` | Insert lines before line `N` (1-based; `N` may be `count + 1` to insert at the end), `.` ends input (`programs/ed.mx:219`-`225`) |
+| `c N TEXT` | Replace line `N` with `TEXT` (`programs/ed.mx:232`-`241`) |
+| `d N` | Delete line `N` (`programs/ed.mx:226`-`231`) |
+| `w` | Save to the path given on the command line (`save()`, `programs/ed.mx:100`-`137`) |
+| `q` | Quit; refuses if there are unsaved changes (`programs/ed.mx:205`-`210`) |
+| `q!` | Quit, discarding unsaved changes (`programs/ed.mx:211`-`212`) |
+
+Anything else that isn't blank prints `?` (`programs/ed.mx:242`-`244`). An out-of-range `N` (`0`,
+or above the line count — `count + 1` for `i`, `count` for `c`/`d`) prints `ed: no such line` and
+the command is a no-op (`i`'s own check at `programs/ed.mx:220`-`222`; `c`/`d` share `line_arg()`,
+`programs/ed.mx:172`-`179`).
+
+`w` writes the buffer through `fs_write` in up to 512-byte chunks: the first with `FW_REPLACE`
+(resets the file to empty), the rest with `FW_APPEND`, one `\n` after every line including the
+last. There is no line-range command, no search/replace, no undo, and no multi-file editing —
+`w` and `q`/`q!` are the only way in or out.
 
 ## Writing a new one
 

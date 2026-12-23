@@ -914,15 +914,18 @@ behavior, add a backlog item describing it and stop.
   `README.md` + all of `docs/*.md`.
 
 ## Code follow-ups (found 2026-10-05, needs a local QEMU boot test)
-- [ ] `read_line()` (`kmain.mx:1810`-`1858`, syscall 4's line reader) has no
-  80-column wrap check, unlike its sibling `print_inline()`
-  (`kmain.mx:1795`-`1798`) — see the doc-quality item above for the full
+- [ ] `read_line()` (`kmain.mx:2196`-`2243`, syscall 4's line reader) has no
+  80-column wrap check, unlike `print_inline()`'s per-character helper
+  `print_prog_byte()` (`kmain.mx:2171`-`2174`, the guard now lives there, not
+  in `print_inline()` itself) — see the doc-quality item above for the full
   trace and a concrete repro (`exec ask.bin`, type a name of 62+ characters).
   A human could add the same `if g_pcol >= 80 { feed(); g_pcol = 0; }` guard
-  `print_inline` already uses, inside `read_line`'s character-accepted branch
-  (`kmain.mx:1844`-`1850`). Needs a QEMU boot to confirm the wrapped line
-  still echoes correctly and `ask.bin`'s greeting still reads back the full
-  typed name afterward. Found 2026-10-05 while documenting syscall 4.
+  `print_prog_byte` already uses, inside `read_line`'s character-accepted
+  branch (`kmain.mx:2229`-`2235`). Needs a QEMU boot to confirm the wrapped
+  line still echoes correctly and `ask.bin`'s greeting still reads back the
+  full typed name afterward. Found 2026-10-05 while documenting syscall 4;
+  citations re-verified against current source 2026-12-07 (all had drifted
+  from kmain.mx growing in the intervening Borehole-era passes).
 
 ## Doc quality (found 2026-10-06, not yet done)
 - [x] `fs_resolve` (path string -> index) has a documented-nowhere counterpart,
@@ -963,16 +966,18 @@ behavior, add a backlog item describing it and stop.
   `docs/*.md`.
 
 ## Code follow-ups (found 2026-10-06, needs a local QEMU boot test)
-- [ ] `path_of()` (`kmain.mx:1425`-`1443`) writes a directory's full path into
+- [ ] `path_of()` (`kmain.mx:1682`-`1701`) writes a directory's full path into
   its caller's buffer with no length check anywhere in the function — see the
   doc-quality item above for the full trace and a concrete repro (`mkdir`+`cd`
   six levels deep, each directory named with the full 23-character limit,
   overflows the 128-byte `g_cwdpath` global by 17 bytes). A human could add a
   buffer-size parameter (or a hardcoded 128 cap matching `g_cwdpath`, since
-  that's `path_of`'s only caller) and stop early rather than overflow — needs
-  a QEMU boot to confirm deeply-nested `cd`/`pwd` still work up to the new
-  cap and pick a sane truncation/error behavior past it. Found 2026-10-06
-  while documenting `path_of`.
+  every non-recursive call site targets `g_cwdpath`, `kmain.mx:2973`/`3560`)
+  and stop early rather than overflow — needs a QEMU boot to confirm
+  deeply-nested `cd`/`pwd` still work up to the new cap and pick a sane
+  truncation/error behavior past it. Found 2026-10-06 while documenting
+  `path_of`; citation re-verified against current source 2026-12-07
+  (`kmain.mx:1425` had drifted to `1682`).
 
 ## Doc quality (found 2026-10-07, not yet done)
 - [x] The `path_of`/`g_cwdpath` overflow documented 2026-10-06 isn't the only
@@ -1013,7 +1018,7 @@ behavior, add a backlog item describing it and stop.
   links, 0 broken) across `README.md` + all of `docs/*.md`.
 
 ## Code follow-ups (found 2026-10-07, needs a local QEMU boot test)
-- [ ] `draw_prompt()` (`kmain.mx:709`-`727`) copies `g_cwdpath` into a local
+- [ ] `draw_prompt()` (`kmain.mx:939`-`957`) copies `g_cwdpath` into a local
   64-byte `disp` buffer with no length check — see the doc-quality item
   above for the full trace and a concrete repro (`mkdir`+`cd` three levels
   deep under home, each directory named with the full 23-character limit,
@@ -1022,7 +1027,9 @@ behavior, add a backlog item describing it and stop.
   cap nesting depth at creation time) — and ideally the same human pass
   should fix both together, since they share one root cause (no depth cap in
   `fs_create_full`/`fs_mkdir`). Needs a QEMU boot to confirm the shell prompt
-  still renders correctly at the new cap. Found 2026-10-07 while documenting
+  still renders correctly at the new cap. Found 2026-10-07 (citation
+  re-verified against current source 2026-12-07, `kmain.mx:709` had drifted
+  to 939) while documenting
   `draw_prompt`.
 
 ## Doc quality (found 2026-10-08, not yet done)
@@ -1076,20 +1083,24 @@ behavior, add a backlog item describing it and stop.
   of `docs/*.md`.
 
 ## Code follow-ups (found 2026-10-08, needs a local QEMU boot test)
-- [ ] `fs_parent_of` (`kmain.mx:1448`-`1490`) writes a path's final
+- [ ] `fs_parent_of` (`kmain.mx:1705`-`1747`) writes a path's final
   component and its parent prefix into fixed-size stack buffers (a 24-byte
-  `leaf` at both call sites, a local 64-byte `ppath`) with no length check
+  `leaf` at every call site, a local 64-byte `ppath`) with no length check
   anywhere in the function — see the doc-quality item above for the full
   trace and a one-line repro (`mkdir ` + 64 `a`s + `/b`, or a bare 24+
   character name with no `/` at all). A human could add the same kind of
-  bound `fs_resolve` already uses per-component (`kmain.mx:1383`, capping
-  at 23) to both copies in `fs_parent_of`, truncating or rejecting an
-  over-length component before writing it rather than overflowing — ideally
-  as part of the same pass that addresses the `path_of`/`g_cwdpath` and
-  `draw_prompt`/`disp` follow-ups above, since all four share the same
+  bound `fs_resolve` already uses per-component (`kmain.mx:1640`, capping
+  at 23) to every copy in `fs_parent_of`'s callers, truncating or rejecting
+  an over-length component before writing it rather than overflowing —
+  ideally as part of the same pass that addresses the `path_of`/`g_cwdpath`
+  and `draw_prompt`/`disp` follow-ups above, since all four share the same
   missing-bound root cause in different functions. Needs a QEMU boot to
   confirm `mkdir`/`write` still behave correctly for ordinary names after
-  the fix. Found 2026-10-08 while documenting `fs_parent_of`.
+  the fix. Found 2026-10-08 while documenting `fs_parent_of`; re-verified
+  against current source 2026-12-07 (`kmain.mx:1448`-`1490`/`1383` had
+  drifted to `1705`-`1747`/`1640`, and a third `fs_parent_of` call site now
+  exists at `kmain.mx:3118`, alongside the original two at `kmain.mx:1879`
+  and `kmain.mx:2516` — still a 24-byte `leaf` at every one).
 
 ## Doc quality (found 2026-10-09, not yet done)
 - [x] `docs/testing.md`'s `test_fs.py`/`test_exec.py` sections described a
@@ -1325,19 +1336,22 @@ behavior, add a backlog item describing it and stop.
   this change; 0 bad under this run).
 
 ## Code follow-ups (found 2026-10-15, needs a local QEMU boot test)
-- [ ] `sudo`'s password prompt (`kmain.mx:2435`-`2460`) can overflow past
+- [ ] `sudo`'s password prompt (`kmain.mx:3255`-`3280`) can overflow past
   column 79 when the current user's name is long enough — reachable today
   with the default `mortuex` account and a 52+ character password guess;
   see the doc-quality item above for the full trace. A human could give
-  `kread_line()` (`kmain.mx:2935`-`2973`) the same kind of guard
-  `print_inline()` already uses (wrap or stop accepting input once the
-  starting column plus typed length would reach 80), or simplest: have the
-  three `su`/`sudo`/`passwd` call sites pass their prompt's starting column
-  so `kread_line` can cap length itself instead of using one fixed `60` for
-  all three. Needs a QEMU boot to confirm the fix doesn't change the
-  already-correct `su`/`passwd` behavior and that a wrapped/capped `sudo`
+  `kread_line()` (`kmain.mx:3565`-`3602`) the same kind of guard
+  `print_prog_byte()` already uses for program output (wrap or stop
+  accepting input once the starting column plus typed length would reach
+  80), or simplest: have the three `su`/`sudo`/`passwd` call sites pass
+  their prompt's starting column so `kread_line` can cap length itself
+  instead of using one fixed `60` for all three. Needs a QEMU boot to
+  confirm the fix doesn't change the already-correct `su`/`passwd` behavior
+  and that a wrapped/capped `sudo`
   password still authenticates correctly. Found 2026-10-15 while
-  documenting `sudo`'s prompt.
+  documenting `sudo`'s prompt; citations re-verified against current source
+  2026-12-07 (`kmain.mx:2435`-`2460`/`2935`-`2973` had drifted to
+  `3255`-`3280`/`3565`-`3602`).
 
 ## Doc quality (found 2026-10-17, not yet done)
 - [x] `docs/architecture.md`'s boot-chain section cited `boot.s:48-51` for
@@ -2927,7 +2941,7 @@ behavior, add a backlog item describing it and stop.
   kernel/build.py logic touched.
 
 ### Follow-ups found but not actioned (new, for a future pass)
-- [ ] `CHANGELOG.md`, `ROADMAP.md`, `CONTRIBUTING.md`, `DECISIONS.md` and
+- [x] `CHANGELOG.md`, `ROADMAP.md`, `CONTRIBUTING.md`, `DECISIONS.md` and
   `BLOCKERS.md` are the other root-level docs no citation-drift sweep has
   ever named in this backlog (confirmed by grepping this whole file for
   each name before today's `ARCHITECTURE.md` pass). `ROADMAP.md` in
@@ -2960,74 +2974,1294 @@ behavior, add a backlog item describing it and stop.
   bigger than a doc-only pass can close), plus the `parser.py:449-455`
   citation into the separate `Mort` repo, which this pass didn't check.
 
-  Partial progress 2026-11-23: checked the four remaining files —
-  `CHANGELOG.md`, `CONTRIBUTING.md`, `DECISIONS.md`, `BLOCKERS.md` — for
-  `file:line` citations directly
-  (`grep -noE '[A-Za-z0-9_./-]+\.(mx|py|s):[0-9]+(-[0-9]+)?' <file>`
-  against each). All four have zero: none of them cite a source line
-  anywhere, so the "citation drift" framing this item opened with
-  doesn't apply to them — there's nothing to re-walk. This closes out
-  the item as originally scoped (every root doc has now been checked for
-  `file:line` drift at least once).
+  Partial progress 2026-11-24: checked the remaining three
+  (`CHANGELOG.md`, `CONTRIBUTING.md`, `DECISIONS.md`, `BLOCKERS.md` —
+  four files, not three; grepped all of them for a `file:line`-shaped
+  citation first and found none, confirming the 2026-11-21 note that
+  these are prose/pointer docs rather than citation-drift candidates).
+  `CONTRIBUTING.md`'s factual claims (not citations, but checkable
+  against source) all still hold: `MORT_COMMIT`/`MORT_HOME`/`.mort`
+  fallback logic (`build.py:19-21,36,62-70`), the six test commands and
+  their flags, `QEMU_LIMITS`/`QEMU_BASE` both still `-m 256 -accel
+  tcg,tb-size=32` (`test.py:42`, `test_serial.py:50`, matching
+  `build.py:470`), `test_boot.py`'s `--no-build` flag (`test_boot.py:812`),
+  `.github/workflows/ci.yml` existing, and `boot.s`/`idt.s`/`runtime.c`
+  still the only non-Mort files in the image — left untouched.
+  `CHANGELOG.md` did have a real staleness bug, not citation-shaped:
+  its `## Unreleased` section (COM1 serial console, `build.py boot`,
+  `test_boot.py`, CI, `build.py iso`/`run-iso` on Linux, `CONTRIBUTING.md`)
+  was still unreleased despite a `boot-tests-ci` git tag
+  (`git for-each-ref`: 2026-11-09 13:40:44 +0300, an ancestor of `main`
+  per `git merge-base --is-ancestor`) covering exactly that content — the
+  tag's own merge commit (`7159acd`, "Merge feat/boot-tests-ci: one-command
+  boot, serial boot tests and CI on Linux and Windows") matches it word
+  for word. Confirmed nothing has shipped on top of that tag beyond this
+  same daily routine's doc/comment-only commits (`git diff --stat
+  7159acd..main` touches only `*.md`, `BACKLOG.md`, comment lines in
+  `kmain.mx`, and the already-documented `mortnet`/`mpkg-repo` merge —
+  zero kernel-logic or `build.py` diff). Done 2026-11-24: added a new
+  `## \`boot-tests-ci\` (2026-11-09)` heading in `CHANGELOG.md` right
+  below (now-empty) `## Unreleased`, and moved the misfiled content under
+  it — matching the existing `` `borehole-gui` (2026-11-08) `` / `` `v1.0.0`
+  (2026-11-07) `` heading convention already in the file. Left
+  `CONTRIBUTING.md`'s own `Unreleased` pointer (`CONTRIBUTING.md:66`)
+  untouched since it's still correct — new changes still land there until
+  the next tag. Doc-only change, no kernel/build.py logic touched. Did
+  not re-run the citation/link checker scripts since this file has no
+  `file:line` citations or links to check. `DECISIONS.md` and
+  `BLOCKERS.md` not yet read line-by-line against source this pass —
+  still open for a future day.
 
-  Along the way, found a different, real gap: `CONTRIBUTING.md`'s own
-  rule says "Add user-visible changes to `CHANGELOG.md` under
-  `Unreleased`," but `CHANGELOG.md`'s Unreleased/Added section never
-  mentioned the 10 new syscalls (argv, exit, file stat/readdir/read/
-  write, process list, kill — `on_syscall`, `kmain.mx:2574`, confirmed by
-  reading every `if num ==` branch in it) or the new userland programs
-  (`ls`, `cat`, `echo`, `ps`, `kill`, `ed`, and the shared
-  `programs/lib/ulib.mx`), even though `docs/programs.md` and the
-  recovered `ARCHITECTURE.md`/`ROADMAP.md` audits already document all
-  of it as real and in `main`. Fixed: added both bullets to
-  `CHANGELOG.md`'s Unreleased/Added section, grounded in
-  `kmain.mx:2574`'s syscall dispatch and the `programs/` directory
-  listing. Doc-only change.
+  Done 2026-11-25: read `DECISIONS.md` (60 lines, 16 decisions) and
+  `BLOCKERS.md` (49 lines) in full and checked every checkable factual
+  claim in both against current source — neither has `file:line`
+  citations (confirmed again), but both make specific, checkable claims
+  about source behavior and structure. Verified: the process table is
+  `g_proc: [u8; 320]` (`kmain.mx:46`), 8 records of 40 bytes, matching
+  decision 8's "64 x 64 B fills exactly 8 sectors" sibling claim for
+  MortFS's own 64-byte entries (`fs_entry_addr`'s stride, `kmain.mx:1514`);
+  `ps`/`kill` (`programs/ps.mx`, `programs/kill.mx`) go through
+  `proc_next`/`kill` library calls that resolve to syscalls 14/15
+  (`on_syscall`'s dispatch, `kmain.mx:2631`-`2632`), matching BLOCKERS.md's
+  table exactly; its "`stat`, `readdir` and read-file ignore the mode
+  bits ... writes do check them" line holds — `sys_stat`/`sys_readdir`/
+  `sys_fread` (`kmain.mx:2467`-`2506`) have no `can_write`/`can_read` call
+  anywhere, while `sys_fwrite` (`kmain.mx:2508`) calls `can_write` on an
+  existing file; its filesystem-limits section's "200 lines of 120
+  characters" and extent-reuse-on-replace claims match `programs/ed.mx`'s
+  `MAX_LINES`/`LINE_MAX` constants and `sys_fwrite`'s flag-1 branch
+  (`kmain.mx:2526`-`2531`, which resets `keep` and checks length against
+  the existing extent rather than allocating a new one) exactly. Also
+  confirmed DECISIONS.md's program load address/size (`0x00A00000`,
+  64 KiB, `kmain.mx:2153`,`2670`, `programs/prog.ld:5`), its ATA/IRQ14
+  and RTL8139 claims, and that 6 of
+  its 8 cited commit hashes resolve in this checkout
+  (`b91ff0b`,`74258f5`,`95770a7`,`5c51c57`,`cb18db2`,`ffaca90`); the
+  other two (`ae13232` for the syscall-mailbox decision, `6f57f8c` for
+  the RTL8139 decision) don't resolve in this specific checkout, but this
+  repo is a shallow clone (`git rev-parse --is-shallow-repository`) with
+  only 162 commits reachable, so that's inconclusive rather than a
+  confirmed bad hash — left as a note for a pass with full history to
+  double-check, not a claimed error. Also checked every `ARCHITECTURE.md`/
+  `ROADMAP.md`/`README.md` section name DECISIONS.md points at (e.g.
+  "Boot flow", "Syscall ABI", "Two kernel copies", `ROADMAP.md` gaps
+  1/3/7/9-12/17) and confirmed each heading/gap exists and matches the
+  decision it's cited for. No errors found in either file; no content
+  change needed. Doc/backlog-only change, no kernel/build.py logic
+  touched.
 
-  Also found, but **not** fixed today (keeping this change one-purpose):
-  `git ls-remote --tags origin` shows three real tags — `v1.0.0`
-  (2026-11-07), `borehole-gui` (2026-11-08), and `boot-tests-ci`
-  (2026-11-09) — but a fresh clone of this repo doesn't fetch tags by
-  default, so plain `git tag` looked empty before
-  `git fetch 'refs/tags/*:refs/tags/*'`. Every change `CHANGELOG.md`
-  lists under Unreleased turns out to already be reachable from the
-  `boot-tests-ci` tag (confirmed by walking
-  `git log --oneline borehole-gui..boot-tests-ci` and matching each
-  commit to a bullet), so "Unreleased" is arguably mislabeled: it
-  describes an already-tagged release and could get its own
-  `` ## `boot-tests-ci` (2026-11-09) `` header, the same convention as
-  `v1.0.0` and `borehole-gui` above it, with a fresh empty `Unreleased`
-  on top. Left alone today since relabeling the whole file is a
-  structural call, not a single grounded fix, and it needs a human's
-  sign-off on whether anything merged after `boot-tests-ci` (the
-  `mortnet/`/`hardware/`/`mpkg-repo/` subtree adds) should get its own
-  entry first.
+- [x] **Superseded — see the 2026-12-08 entry below, and now the 2026-12-14
+  entry further down: CI is green on both platforms again.** CI on `main`
+  was red on Windows again, but not for the reason first recorded here: the
+  `test_fs.py` flake from run #31 (2026-11-21) never recurred — runs
+  #32-#40 (2026-11-22 to 2026-11-30, 9 runs) all passed both jobs clean.
+  The failure that followed, reproducible on every run from #42
+  (2026-12-02) through #49 (2026-12-11), was that `qemu-system-i386.exe`
+  exited immediately (code 1, zero bytes on COM1) during `build.py
+  boot-check` itself — the kernel never reached the shell prompt, so every
+  later step failed as a cascade, not independently. Root cause looked
+  like the `choco install qemu` step in `.github/workflows/ci.yml` pulling
+  Chocolatey's unpinned current `qemu` package, which moved from
+  `v2026.8.11` (the build every passing Windows run through #40 used) to
+  `v2026.12.1` between run #41 (2026-12-01) and run #42 — full trace in
+  the 2026-12-08 entry below. Run #50 (2026-12-13) got a newer Windows
+  QEMU build and passed both jobs again — see the 2026-12-14 entry further
+  down for the confirming trace. Originally found 2026-11-22 while
+  gathering current CI status for the `ROADMAP.md` note above; re-checked
+  and corrected 2026-12-08; resolved 2026-12-14.
 
-  Also found: two of `DECISIONS.md`'s commit-hash citations don't
-  resolve in this repo at all — `ae13232` (decision #5, "Syscalls use
-  `int 0x80`...") and `6f57f8c` (decision #11, "The only NIC driver is
-  RTL8139..."). Checked with `git cat-file -e <hash>` against the full
-  history (not a shallow clone — `git rev-list --all | wc -l` = 163) —
-  both come back missing, while the other six hashes in the same table
-  (`b91ff0b`, `74258f5`, `ffaca90`, `95770a7`, `5c51c57`, `cb18db2`) all
-  resolve fine. Not fixed today — this file's citation style (commit
-  hashes, not `file:line`) was out of scope for this pass, and guessing
-  the intended commit without evidence would be exactly the kind of
-  invented claim this backlog forbids. Worth a look by whoever wrote
-  those two rows, or a fresh pass that finds the actual commits.
+## Doc quality (found 2026-11-26, not yet done)
+- [x] `docs/testing.md` documented `test.py`/`test_fs.py`/`test_exec.py`/
+  `test_gfx.py` in detail and `test_boot.py` in its own section, but never
+  mentioned `test_serial.py` (943 lines, added in the same `boot-tests-ci`
+  merge as `test_boot.py` per `CHANGELOG.md`) anywhere — and the doc's own
+  intro (`All four test scripts...`) and quickstart `bash` block in both
+  `docs/testing.md` and `README.md` still listed only four commands
+  (`test.py smoke`/`test_fs.py`/`test_exec.py`/`test_gfx.py`), omitting both
+  `test_boot.py` and `test_serial.py`. Found 2026-11-26: every unchecked
+  item in this backlog is an explicitly out-of-scope code/CI change (the
+  `help`/`mods`, `read_line`/`sudo`-prompt/`path_of`/`fs_parent_of`
+  overflow, and Windows-CI items above), so this pass looked for source
+  that outgrew its own docs and found `test_serial.py` had none at all —
+  confirmed by grepping every `docs/*.md` + `README.md` for the name
+  (one passing mention, `README.md:214`, name-dropped but never explained).
+  Done 2026-11-26: read `test_serial.py` in full and added a
+  `` `test_serial.py`: the serial console acceptance suite `` section to
+  `docs/testing.md` right after the existing `test_boot.py` section,
+  covering all 19 sessions in `SESSIONS` (`test_serial.py:902`-`907`) —
+  the baseline shell-over-serial checks, line-ending/escape-sequence
+  handling, burst/flood/overrun/stall robustness (including a source-level
+  grep inside the test itself asserting only `serial_init`/`serial_lsr`
+  ever read the LSR port, `test_serial.py:559`-`564`), the two polled-input
+  paths (`sudo`'s password prompt, a program's read-line syscall), PS/2
+  used alongside serial, and the ISO/Borehole-specific sessions (the
+  Surface screen's on-screen UART report, junk bytes, the lock screen
+  discarding serial input, and CPU-fault/`shutdown` screens reaching
+  serial). Cited every session's `def`-to-next-`def` line range by reading
+  it directly in `test_serial.py` (verified each boundary, not guessed),
+  plus one kernel-side citation (`serial_status`, `kmain.mx:554`-`574`,
+  matching the existing citation already in `docs/shell.md`). Also fixed
+  the now-six-scripts undercount: `docs/testing.md`'s intro paragraph and
+  "needs `qemu-system-i386`"/ziglang/`build.iso()` paragraph (added that
+  `test_boot.py` and `test_serial.py` also compile programs via
+  `build._program_sources()`/`build.build_program()`, so also need
+  `pip install ziglang` — previously credited to `test_exec.py` alone —
+  and that `test_serial.py` also boots via `build.iso()` like
+  `test_gfx.py`), the `` ## Not covered by any of the four scripts ``
+  heading, and both quickstart `bash` blocks (`docs/testing.md` and
+  `README.md`) to list all six invocations. Doc-only change, no
+  kernel/build.py/test script logic touched. Verified every new
+  `file:line` citation by reading the exact cited line(s) against current
+  source (wrote and ran a throwaway citation-range script: 578 citations
+  across `README.md`+`docs/*.md`, 0 out of range) and a link-resolution
+  script (80 relative links, 0 missing).
 
-- [ ] CI on `main` is currently red on Windows: the latest run (run #31,
-  commit `9128143`, https://github.com/0xmortuex/MortOS/actions/runs/44917058359)
-  passed every step on `ubuntu-latest` but failed at "Filesystem test
-  (`test_fs.py`)" on `windows-latest`, while every other step on that same
-  run (build, smoke, exec, serial, gfx) passed. `test_fs.py` itself wasn't
-  touched by the commit that triggered the run (a `docs/architecture.md`-
-  only change), so this looks like a pre-existing Windows-specific
-  flake or timing issue in the filesystem/ATA path rather than a
-  regression from that commit — the same general category as the slow-
-  disk-write fix in `9a1e249`, but not necessarily the same bug. A human
-  with a Windows QEMU setup needs to open the run's uploaded
-  `transcripts-windows-latest` artifact (or re-run it) to see which
-  specific `test_fs.py` assertion failed before deciding on a fix. Found
-  2026-11-22 while gathering current CI status for the `ROADMAP.md` note
-  above.
+## Doc quality (found 2026-11-27, done same day)
+- [x] `docs/borehole-concept.md` had never once appeared in this backlog
+  (confirmed by grepping this whole file for `borehole-concept.md` before
+  today's pass: zero hits, versus 19-70 hits each for every other doc under
+  `docs/`), despite being linked from `README.md` (twice), `docs/architecture.md`,
+  `docs/settings.md` and `ARCHITECTURE.md` — it was the one doc file that had
+  never gotten a dedicated audit pass. Found 2026-11-27: every unchecked
+  backlog item was still an explicitly out-of-scope code/build.py/QEMU-test
+  change (`help`/`mods`, the `read_line`/`path_of`/`draw_prompt`/
+  `fs_parent_of`/`sudo`-prompt overflow chain, the dead `restore_desktop()`
+  and Windows CI items — re-read the whole file to confirm), so this pass
+  read `docs/borehole-concept.md` in full (107 lines, written as a pre-code
+  design spec) and checked every specific, checkable claim in it against
+  `ui/borehole.mx` directly: the four strata's letters/rock/order
+  (`g_kind[0..3] = 0,1,2,3` at both `:680` and `:761`, matching M=sandstone/
+  O=limestone/R=shale/T=granite); the base rock colours in `ui_rock()`
+  (`:280`-`:307`, exact hex match to the Palette table); the core palette
+  constants (`BONE`/`BRIGHT`/`VERM`/`SHAFT`/`GALLERY`/`INK`, `:19`-`:28`,
+  exact hex match); the surface's default selection (`g_surf_sel: u32 = 2`,
+  `:43`, i.e. R, so Enter gives a shell immediately); the `M`/`O`/`R`/`T`
+  direct-select scancodes in `ui_surface_key` (`:743`-`:746`); the carved
+  (x8) vs. stencil (x4) letter scales (`ui_big_glyph`/`ui_big_text` call
+  sites at `:692`-`:693` and `:695`/`:712`/`:1580`); the console/core
+  10x20 px field-notes grid (`CON_CW`/`CON_CH` `:35`-`:36`, and
+  `ui_core_text`'s `col * 10`/`row * 20` at `:1275`, both matching the
+  claimed 80x10=800, 25x20=500 math); the 100 Hz PIT (`kmain.mx:3449`)
+  driving `ui_tick()`'s once-a-second clock redraw and bit-travel/spark
+  logic (`ui/borehole.mx:1881`-`1904`); the row-by-row, direction-aware
+  reveal (`ui_reveal`/`ui_reveal_step`, `:507`-`:532`) and its keypress-
+  cancels-it behaviour (`ui_reveal_done()`, called unconditionally at the
+  top of `ui_on_key`, `:1910`); and the eight Machine actions (DHCP,
+  disconnect, PCI rescan, speaker toggle/test, AC97 init, volume, test
+  tone — `ui_machine_label`, `:1406`-`1415`). All of it matched the doc
+  exactly — no drift found anywhere in this pass. Did find one real,
+  previously-undocumented gap while tracing every `sc == 1` (Esc) call
+  site for the Navigation table's "climb back up one level" row: four of
+  them (`ui_objects_key:1195`, `ui_core_key:1342`, `ui_machine_key:1548`,
+  `ui_terminate_key:1619`) actually match `sc == 1 || sc == 14`, i.e.
+  Backspace works too — an intentional, consistently-applied second key
+  the doc never mentioned. Confirmed it is deliberately scoped to those
+  four non-text-entry scenes only: the shell's own climb-out
+  (`ui_on_key`'s `SC_SHELL` branch, `:1914`) checks only `sc == 1`, since
+  Backspace there is a real line-edit key (consistent with "every
+  printable key goes to the shell"), and the lock screen's own
+  `sc == 14` (`ui_lock_key:1696`-`1702`) deletes the last password
+  character rather than climbing out (and has no `sc == 1` handling of
+  any kind, i.e. Esc does nothing there, matching "sealed"). Done
+  2026-11-27: added a note after the Navigation table in
+  `docs/borehole-concept.md` stating Backspace climbs back exactly like
+  Esc in Objects, a core sample, the Machine and Terminate, citing all
+  four sites, and that it is deliberately not a second way out of the
+  shell or the lock screen for the reasons above. Doc-only change, no
+  kernel/build.py logic touched. Verified the four new citations against
+  current source and re-ran the citation-range check (580 citations
+  across `README.md` + all of `docs/*.md`, 0 out of range) and the
+  link-resolution check (87 relative links, 0 broken).
+
+## Doc quality (found 2026-11-28, done same day)
+- [x] `docs/hardware.md` had two stale `file:line` citations, both for facts
+  other docs already cite correctly — the kind of drift this backlog has
+  hit before (`30bab26`, 2026-11-05, fixed this exact same `usb_boot_init()`
+  call-site citation once already; it has since drifted again as `kmain.mx`
+  grew). Found 2026-11-28: every unchecked backlog item was still an
+  explicitly out-of-scope code/build.py/QEMU-test change (`help`/`mods`,
+  the `read_line`/`path_of`/`draw_prompt`/`fs_parent_of`/`sudo`-prompt
+  overflow chain, the dead `restore_desktop()` and Windows-CI items — re-read
+  the whole file to confirm), and `docs/hardware.md`/`docs/settings.md` were
+  the two docs with the fewest backlog mentions (20 and 22, versus 28-105 for
+  every other `docs/*.md`/`README.md`), so this pass read `docs/hardware.md`
+  in full against `net/hardware.mx`, `net/hci_usb.mx`, `net/audio.mx`,
+  `net/rtl8139.mx`, `build.py`, and `kmain.mx` line by line. Every claim and
+  every citation checked out except two: (1) "`usb_boot_init()` runs once
+  from `kmain()` (`kmain.mx:3620`)" — the real call site is `kmain.mx:3795`
+  (confirmed by reading the line: `usb_boot_init();  // own UHCI and
+  enumerate connected root ports before IRQs`); `README.md:74` already cites
+  the correct `3795` for the same fact, so `docs/hardware.md`'s own
+  independent copy had drifted out of sync again since the 2026-11-05 fix.
+  (2) "`build.py`'s glue loop compiles every `net/*.mx` file into the same
+  translation unit as `kmain.mx` (`build.py:113`-`121`)" — lines 113-121 are
+  `build.py`'s `WELCOME_TXT`/`STARTUP_TXT` module-text constants, unrelated
+  to the glue loop; the real loop is `build.py:143`-`157` (the `for sub in
+  ("net", "ui")` / `os.listdir` loop through the `with open(... kmain.mx)`
+  read), which is exactly the range `docs/architecture.md:56` and
+  `ARCHITECTURE.md:137` already cite for this same fact. Done 2026-11-28:
+  fixed both citations in `docs/hardware.md` to `kmain.mx:3795` and
+  `build.py:143`-`157`, the latter noted inline as matching the citation
+  already used elsewhere. Doc-only change, no kernel/build.py logic touched.
+  Wrote a throwaway citation-range script (576 citations across `README.md`
+  + all of `docs/*.md`, 0 out of range) and link-resolution script (80
+  relative links, 0 broken) and ran both after the edit.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The `usb_boot_init()` call-site citation has now drifted twice from
+  the same root cause: `kmain.mx` keeps growing above the cited line as
+  unrelated code is added earlier in the file, and each doc with its own
+  copy of the fact (`docs/hardware.md`, `README.md`) has to be caught and
+  fixed independently rather than drifting together. Not a doc fix on its
+  own — just a note that this specific citation (and likely others that
+  point deep into `kmain.mx`, the largest and most frequently edited file)
+  is worth a citation-range re-check on every pass that covers either
+  `docs/hardware.md` or `README.md`'s hardware paragraph, not just once.
+
+## Doc quality (found 2026-11-29, done same day)
+- [x] `ed` (`programs/ed.mx`, 247 lines) — a complete, working line editor shipped
+  as one of the standalone programs — had zero usage documentation anywhere in
+  the repo: a grep of every `docs/*.md` + `README.md` for `\bed\b` turned up
+  exactly two hits, both passing name-drops (`docs/programs.md:52`, "`ps`,
+  `kill` and `ed` are programs only"; `docs/testing.md:48`, listing it among
+  commands `test_boot.py`'s `ioerror` session exercises) — no command table, no
+  limits, nothing on what `w`/`q`/`q!` do. Found 2026-11-29: every unchecked
+  item in this backlog was still an explicitly out-of-scope code/build.py/
+  QEMU-test/repo-structure change (re-read the whole file to confirm: the
+  `help`/`mods` gap, the `read_line`/`path_of`/`draw_prompt`/`fs_parent_of`/
+  `sudo`-prompt overflow chain, `rmdir`'s missing permission check, the dead
+  `fs_create`/`font_data.mxinc`/`usb_boot_init`-citation-drift items, and the
+  Windows CI flake), so this pass looked for source that outgrew its own docs
+  the same way the 2026-11-26 `test_serial.py` pass did, and found `ed`: it's
+  invoked like any other program (`programs.md`'s existing name-lookup/argv
+  rules already cover that) but its own command language was never written
+  up anywhere outside the file's own header comment. Read `programs/ed.mx` in
+  full and traced every command's exact bounds check before writing anything
+  down: `i`'s own range check (`v > g_count + 1`, lines 219-225) differs from
+  `d`/`c`'s shared `line_arg()` (`v > g_count`, lines 172-179) by one, so `i`
+  can target one past the last line (append-by-insert) while `d`/`c` cannot —
+  confirmed by reading both code paths side by side, not assumed from the
+  header comment's one-line summaries. Also traced `load()` (lines 47-98) far
+  enough to find it refuses to open (exits 1, never reaching the edit loop at
+  all) any file over 200 lines or with a line over 120 characters — not a
+  read-only fallback, a hard failure — and `save()` (lines 100-137) to confirm
+  it writes `FW_REPLACE` then `FW_APPEND` in 512-byte chunks, one line at a
+  time. Checked whether the 128-sector (64 KiB) per-file extent `fs_create_full`
+  allocates (`kmain.mx:1844`-`1852`) could make `w` hit `ENOSPC` before `ed`'s
+  own 200×120-character (~24 KiB) buffer limit — it can't: 64 KiB is well
+  over double the buffer's max, so this isn't a real gotcha and wasn't written
+  up as one. Done 2026-11-29: added a new "`ed`: the line editor" section to
+  `docs/programs.md` (between "Processes: what actually exists" and "Writing a
+  new one") — usage, the load-time size limits and what happens past them, a
+  command table for `l`/`a`/`i N`/`c N TEXT`/`d N`/`w`/`q`/`q!`, the `i`-vs-
+  `d`/`c` range-check asymmetry, and what's deliberately absent (no line
+  ranges, no search/replace, no undo, no multi-file) — and linked to it from
+  the existing `docs/programs.md:52` name-drop. Doc-only change, no kernel
+  logic touched. Verified every new `file:line` citation by reading the exact
+  cited line(s) against current source, and wrote and ran a throwaway
+  citation-range script (527 citations matched across `README.md` +
+  `docs/*.md`, 0 out of range) and a heading-slug-aware link-resolution script
+  (83 links including the new `#ed-the-line-editor` anchor, 0 broken).
+
+## Doc quality (found 2026-12-01, done same day)
+- [x] Every prior citation-range check in this backlog ("578 citations across
+  `README.md`+`docs/*.md`", etc.) only ever scanned `README.md` and
+  `docs/*.md` — never `ARCHITECTURE.md`, `ROADMAP.md`, `DECISIONS.md`,
+  `BLOCKERS.md` or `CHANGELOG.md` themselves, even though those root-level
+  files are full of their own `file:line` citations. Found 2026-12-01:
+  widened the throwaway citation-range script to also walk those five
+  root files (643 citations total, up from the ~580-citation scope prior
+  passes used) and re-ran it. It found exactly one out-of-range citation,
+  and it was real: `ROADMAP.md`'s "Language features the OS needs" table,
+  row "`asm()` operand binding, outputs and clobbers", cited
+  `` `parser.py:449-455` `` to back "Grammar takes one string" — but
+  `parser.py` does not exist anywhere in this repo (confirmed: `find` from
+  the repo root turns up nothing). Traced why: `build.py`'s own comment
+  (`build.py:19`-`21`) says the Mort compiler "lives in its own repo" and is
+  fetched into `.mort/` at a pinned commit (`MORT_COMMIT`, currently
+  `69c7052bf6aa2b35b7eaac4eaca46e59eb8e9ae8`, `build.py:36`) from
+  `https://github.com/0xmortuex/Mort` (`build.py:33`) — this citation was
+  the one place in the whole docset pointing at a file in that separate
+  repo, with none of this backlog's usual "which repo" context, unlike the
+  "Kernel copy drift" section a few dozen lines below it in the same file,
+  which always spells out `Mort/kernel/...` explicitly. Done 2026-12-01:
+  cloned `0xmortuex/Mort` read-only at the exact pinned commit
+  (`69c7052b`) and read the cited function directly — `_asm_stmt`
+  (`mort/parser.py:449`-`454`, note the real path is `mort/parser.py`, not
+  bare `parser.py`) expects `LPAREN`, one `STRING` token, `RPAREN`, `SEMI`
+  and nothing else, confirming "Grammar takes one string" is accurate at
+  that commit. Fixed the citation in `ROADMAP.md` to name the Mort compiler
+  repo explicitly, give the correct `mort/parser.py:449-455` path, and say
+  it's pinned by `build.py`'s `MORT_COMMIT` (not a hard-coded hash, which
+  would just drift again the next time the pin is bumped) rather than
+  silently reading like an in-repo citation. Doc-only change (one table
+  cell in `ROADMAP.md`), no kernel/build.py logic touched, no files from
+  the `Mort` repo copied into this one. Re-ran the widened citation-range
+  script after the edit: 643 citations across `README.md` + `docs/*.md` +
+  `ARCHITECTURE.md`/`ROADMAP.md`/`DECISIONS.md`/`BLOCKERS.md`/
+  `CHANGELOG.md`, 0 unexplained (the one citation into the external `Mort`
+  repo is now clearly labeled as such, so it reads as intentional rather
+  than broken).
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The widened citation-range script (`README.md` + `docs/*.md` +
+  `ARCHITECTURE.md`/`ROADMAP.md`/`DECISIONS.md`/`BLOCKERS.md`/
+  `CHANGELOG.md`) is worth keeping as the standard scope for every future
+  citation-range pass in this backlog, not just the narrower
+  `README.md`+`docs/*.md` scope used before 2026-12-01 — it is how today's
+  only finding was caught, and nothing suggests the five root files were
+  checked any more recently than the rest.
+
+## Doc quality (found 2026-12-02, done same day)
+- [x] `programs/tests/sysbounds.mx` — a real test program `test_exec.py` builds,
+  seeds and runs on every `test_exec.py` pass (`test_exec.py:148`-`150`,
+  `:265`-`272`) — had no mention anywhere in `docs/`: a grep of every
+  `docs/*.md` + `README.md` for `sysbounds` turned up nothing. Found
+  2026-12-02: every unchecked item in this backlog was still an explicitly
+  out-of-scope code/build.py/QEMU-test/repo-structure change (re-read the
+  whole file to confirm, matching every prior daily pass's finding), so this
+  pass looked for source that outgrew its own docs the same way the `ed` and
+  `test_serial.py` passes did, and found `sysbounds.mx`: `docs/testing.md`'s
+  `test_exec.py` section already describes the sample programs `test_exec.py`
+  execs but never mentions this second, distinct program it also builds and
+  runs. Read `programs/tests/sysbounds.mx` in full and traced its 29
+  `report()` calls against `test_exec.py`'s `SYSBOUNDS_EXPECTED` table
+  (`test_exec.py:103`-`116`) and the kernel-side bounds check it exercises
+  (`user_ok`/`user_ro_ok`/`user_str_ok`, `kmain.mx:2374`-`2410`) before
+  writing anything down — confirmed `EFAULT` is errno 14 and `ENOENT` is
+  errno 2 against `programs/lib/ulib.mx:30`-`41`, and confirmed
+  `build._program_sources()` only lists `programs/*.mx` directly
+  (`os.listdir` filtered by `.mx`, not a recursive walk), so
+  `programs/tests/sysbounds.mx` is correctly never bundled onto a real
+  `prog`/`iso` image the way its own header comment
+  (`programs/tests/sysbounds.mx:1`-`4`) says. Done 2026-12-02: added a new
+  paragraph to `docs/testing.md`'s `test_exec.py` section documenting what
+  `sysbounds.mx` does, why it lives outside `programs/*.mx`, and how its
+  cases map to the kernel's pointer bounds check, and added a one-sentence
+  cross-reference back to it from `docs/programs.md`'s existing `-EFAULT`
+  paragraph. Doc-only change, no kernel/build.py logic touched. Verified
+  every new `file:line` citation by reading the exact cited lines against
+  current source, computed the new link's heading-slug anchor by hand
+  against GitHub's slugging rule and confirmed it with a throwaway script,
+  and wrote and ran a throwaway citation-range script (657 citations across
+  `README.md` + `docs/*.md` + `ARCHITECTURE.md`/`ROADMAP.md`/`DECISIONS.md`/
+  `BLOCKERS.md`/`CHANGELOG.md`, only the already-known-and-labeled external
+  `Mort`-repo citation out of range) and a heading-slug-aware
+  link-resolution script (89 links, 0 broken) after the edit.
+
+## Doc quality (found 2026-12-03, done same day)
+- [x] `serial_service()`'s COM1-to-shell path was documented in
+  `docs/architecture.md`'s IRQ1 bullet ("a command typed over the serial
+  line runs through the exact same function as one typed on the keyboard")
+  but that sentence skipped the one case where it doesn't: `serial_refused()`
+  (`kmain.mx:697`-`702`). Found 2026-12-03: every unchecked item in this
+  backlog was still an explicitly out-of-scope code/build.py/QEMU-test/
+  repo-structure change (re-read the whole file to confirm, matching every
+  prior daily pass's finding), so this pass read `ui/borehole.mx`'s lock and
+  sleep screens in full (`ui_compose_lock`/`ui_lock_key`/`ui_open_lock`,
+  `:1630`-`1710`; `ui_compose_sleep`/`ui_open_sleep`, `:1712`-`1732`) looking
+  for behavior the 112-line `docs/borehole-concept.md` — short next to
+  `ui/borehole.mx`'s 1953 lines — hadn't caught, and traced every caller of
+  `serial_refused()` and `g_scene`'s `SC_LOCK`/`SC_SLEEP`/`SC_TERMINATE`
+  values from there. Confirmed in `serial_service()` (`kmain.mx:714`-`738`)
+  that while a graphics build is showing the lock, sleep or terminate
+  screen, each waiting COM1 byte is popped and discarded rather than queued
+  — the escape-sequence decoder is reset (`kmain.mx:722`-`724`) instead of
+  running `serial_decode()`/`key_event()` on it — so nothing typed over the
+  serial line while the screen is sealed can run once it's unsealed, and
+  that this gate is serial-only: `ui_on_key()` still runs the lock screen's
+  own keyboard password entry regardless of `g_scene`. Also confirmed the
+  opposite case, that accepted serial input surfaces the shell
+  (`ui_show_scene(SC_SHELL, false)`, `kmain.mx:728`-`729`) out of Objects,
+  the Machine screen or a core sample, but the `if g_scene != SC_SHELL`
+  check there can never be reached while locked/asleep/terminating, since
+  `serial_refused()` already returned true for those three scenes. Done
+  2026-12-03: added a paragraph to `docs/architecture.md`'s IRQ1 bullet,
+  right after the sentence it extends, citing as above and cross-referencing
+  `docs/accounts.md` for the lock screen's own password check. Doc-only
+  change, no kernel/build.py/UI logic touched. Verified every new
+  `file:line` citation by reading the exact cited lines against current
+  source, and wrote and ran a throwaway citation-range script (651
+  citations across `README.md` + `docs/*.md` + `ARCHITECTURE.md`/
+  `ROADMAP.md`/`DECISIONS.md`/`BLOCKERS.md`/`CHANGELOG.md`, only the
+  already-known-and-labeled external `Mort`-repo citation out of range) and
+  a heading-slug-aware link-resolution script (77 links, 0 broken) after
+  the edit — both narrower counts than the prior pass's own throwaway
+  scripts report, which just reflects a different regex, not a different
+  file set; neither script flagged anything this pass touched.
+
+## Doc quality (found 2026-12-04, done same day)
+- [x] `docs/hardware.md`'s note on the Machine stratum's "Raise audio volume"
+  row only described the steady-state cycle (`(g_audio_volume + 25) % 125`
+  through `ac97_set_volume`'s `>100` clamp, "cycles through
+  0/25/50/75/100") but never checked what the *first* press after boot
+  actually produces. Found 2026-12-04: every unchecked item in this
+  backlog was still an explicitly out-of-scope code/build.py/QEMU-test/
+  repo-structure change (re-read the whole file to confirm, matching every
+  prior daily pass's finding), so this pass picked one already-documented
+  numeric claim per major doc and re-derived it from source rather than
+  trusting the prose, the same technique the 2026-08-13 pass used when it
+  first caught the volume-clamp detail. Re-deriving this one found a gap
+  that pass missed: `g_audio_volume` defaults to `70` (`net/audio.mx:5`),
+  not a multiple of 25, and nothing rounds it onto the 25-step grid before
+  cycling starts — confirmed `g_audio_volume` is set in exactly three
+  places (`net/audio.mx:5`/`29`/`35`, plus the read at `ui/borehole.mx:1431`
+  and the cycle computation at `ui/borehole.mx:1530`; grepped
+  `kmain.mx`/`net/*.mx`/`ui/*.mx` to confirm no fourth site). So the
+  Machine stratum's "Raise audio volume" row reads `70` the moment the
+  kernel boots, the first press computes and stores `(70+25)%125 = 95`
+  unclamped (a value the row never shows again), and only the *second*
+  press (`(95+25)%125 = 120`, folded to `100` by the clamp) locks the
+  value onto the `0/25/50/75/100` grid for every press after that —
+  verified by walking the full recurrence in a throwaway script:
+  `70, 95, 100, 0, 25, 50, 75, 100, 0, 25, ...`. Done 2026-12-04: rewrote
+  the paragraph in `docs/hardware.md`'s "Surfaced in the Machine stratum"
+  section to state the real one-time `70 -> 95 -> 100` lead-in before the
+  cycle, cited as above, and added a one-clause pointer from
+  `docs/settings.md`'s "Raise audio volume" row to it. Doc-only change, no
+  kernel logic touched. Verified every new `file:line` citation by reading
+  the exact cited line(s) against current source, hand-computed the new
+  cross-doc anchor against GitHub's slug rule and confirmed it with a
+  throwaway script, and ran a citation-range script scoped to
+  `README.md` + `docs/*.md` + `ARCHITECTURE.md`/`ROADMAP.md`/`DECISIONS.md`/
+  `BLOCKERS.md`/`CHANGELOG.md` (566 `file:line` citations matched this
+  pass's narrower regex, 0 out of range) and a link-resolution script (96
+  links; two pre-existing flagged anchors in `docs/shell.md`/
+  `docs/programs.md` are the same kind of GitHub-slug mismatch prior
+  passes' own scripts have flagged before — not touched by this change —
+  and the new anchor this pass added was not among them).
+
+## Doc quality (found 2026-12-07, done same day)
+- [x] `ROADMAP.md`'s "What's changed since this audit" note (added 2026-11-22)
+  explicitly left the rest of the document's citations untouched, but its own
+  ranked-gap item 8 ("Fix known memory-safety bugs") is not part of the frozen
+  2026-11-08 "Measured" snapshot that note protects — it is a forward-looking
+  pointer into five still-open `BACKLOG.md` items, and both its `BACKLOG.md:`
+  line numbers and its `kmain.mx:` "Files:" line numbers had drifted badly:
+  `kmain.mx` has grown from the 3,629 lines this item was written against to
+  3,809 today, and `BACKLOG.md` itself has grown from 2,145 lines at the
+  audited commit (`git show 83ae7eb:BACKLOG.md | wc -l`) to well over 3,400
+  today. Found 2026-12-07: every other unchecked item in this backlog
+  was still an explicitly out-of-scope code/build.py/QEMU-test/repo-structure
+  change (re-read the whole file to confirm, matching every prior daily
+  pass's finding), so this pass picked a fresh angle — checking a forward
+  reference *into* this backlog, rather than a citation *out* to source —
+  and traced `fs_parent_of`/`path_of`/`draw_prompt`/`read_line`/`sudo` (the
+  five functions ROADMAP.md's item 8 names) to their current locations by
+  reading each one directly: `draw_prompt` `kmain.mx:939`-`957` (was `709`-
+  `727`), `path_of` `kmain.mx:1682`-`1701` (was `1425`-`1443`), `fs_parent_of`
+  `kmain.mx:1705`-`1747` (was `1448`-`1490`), `read_line` `kmain.mx:2196`-
+  `2243` (was `1810`-`1858`), `sudo`'s password prompt `kmain.mx:3255`-`3280`
+  (was `2435`-`2460`). While re-verifying each function's own open `BACKLOG.md`
+  item against current source (not just updating the ROADMAP.md pointer),
+  found two more drifted citations *inside* those items themselves: the
+  `read_line`/`sudo` items each pointed at a wrap-guard they attributed to
+  `print_inline()` (`kmain.mx:1795`-`1798` and, for `kread_line`, `kmain.mx:
+  2935`-`2973`) — tracing `print_inline()` (`kmain.mx:2179`-`2189`) showed the
+  `if g_pcol >= 80 { feed(); g_pcol = 0; }` guard itself has since moved into
+  a helper it calls, `print_prog_byte()` (`kmain.mx:2171`-`2174`), so both
+  items named the wrong function, not just a stale line number; and the
+  `fs_parent_of` item's "24-byte `leaf` at both call sites" is now inaccurate
+  on the count, not just the citation — a third call site exists
+  (`kmain.mx:3118`, alongside the original two at `kmain.mx:1879` and
+  `kmain.mx:2516`), added by one of the file-I/O-syscall passes after this
+  item was written, still a 24-byte `leaf` there too. Done 2026-12-07: fixed
+  all five items' own citations in place, corrected the `print_inline`/
+  `print_prog_byte` attribution in both, corrected the call-site count in
+  `fs_parent_of`'s, and fixed `ROADMAP.md`'s item 8 (`BACKLOG.md:1086,969,
+  1021,917,1339` and `kmain.mx:939,1682,1705,2196,3255`, both lists verified
+  against the files as they stand right now), adding a one-clause note there
+  that these specific numbers are expected to drift again as both files grow
+  and should be re-derived from the named functions rather than trusted
+  blindly. Did not touch any kernel logic, `build.py`, or any other part of
+  `ROADMAP.md` (its frozen "Measured" tables are exactly as the 2026-11-22
+  note left them). Did not check off any of the five `BACKLOG.md` items
+  themselves — the underlying overflow bugs are untouched and still need a
+  human with a local QEMU boot, exactly as before; only their citations
+  changed. Verified every corrected `kmain.mx:` citation by reading the
+  exact cited lines directly against current source (not a range check),
+  and confirmed the five items' current `BACKLOG.md:` line numbers by
+  grepping their own opening lines after editing.
+
+## Doc quality (found 2026-12-08, done same day)
+- [x] The CI-status note above (originally added 2026-11-22, describing
+  run #31) had gone stale without anyone updating it: `main` is still red
+  on `windows-latest` today, but for a different, more serious reason, and
+  the note no longer matched reality. Found 2026-12-08: every unchecked
+  item in this backlog was still an explicitly out-of-scope code/
+  build.py/QEMU-test/repo-structure change (re-read the whole file to
+  confirm, matching every prior daily pass's finding), so this pass
+  re-checked the one item here that cites a *live* external fact — CI
+  status — rather than source, since nothing says those stay fixed once
+  written. Pulled every CI run via `gh api repos/0xmortuex/MortOS/
+  actions/runs` and its per-run `/jobs` and `/logs` endpoints and read the
+  actual Windows job logs, not just conclusions:
+  - Runs #32-#40 (2026-11-22 to 2026-11-30,
+    https://github.com/0xmortuex/MortOS/actions/runs/46444583444 is #40)
+    all passed both jobs clean — the run #31 `test_fs.py` flake this note
+    first described never recurred in those 9 runs.
+  - Run #41 (2026-12-01, commit `eb54247`,
+    https://github.com/0xmortuex/MortOS/actions/runs/46673344948) failed
+    on `windows-latest` at a *different* step, "Graphics test
+    (`test_gfx.py`)" — `76 passed, 3 failed`, all three in the same
+    group: `FAIL: deep: Esc reselects the directory just left, 18 levels
+    up`, `FAIL: deep: exactly one bed is marked at every level`, `FAIL:
+    deep: Enter acts on the reselected directory`. Chocolatey's `qemu`
+    package was still `v2026.8.11` here (build `20260811`), the same
+    build run #40 used successfully, so this looks like its own
+    pre-existing flake in the deep-directory-navigation gfx test, not
+    connected to what follows — left as a fresh, unactioned finding
+    rather than folded into the item below.
+  - Run #42 (2026-12-02, commit `58dfef5`,
+    https://github.com/0xmortuex/MortOS/actions/runs/46908367682): the
+    `choco install qemu` step pulled `v2026.12.1` (build `20261201`,
+    Chocolatey has no version pin in `.github/workflows/ci.yml`) — the
+    *first* run to get a `v2026.12.x` QEMU. `windows-latest` now failed at
+    the very first boot step, "Build and boot to the shell"
+    (`build.py boot-check`): `boot-check FAILED: no shell prompt on COM1
+    within 60 s (QEMU exit: 1); COM1 so far:` — the COM1 text is empty,
+    i.e. `qemu-system-i386.exe` produced no serial output at all and
+    exited immediately with code 1 (`build.py:494`-`520` is the
+    `boot_check()` function that prints this). Every step after that one
+    failed too, but only because `.github/workflows/ci.yml` runs each
+    later step under `if: ${{ !cancelled() }}` and each one's own
+    `build.py`/pytest invocation re-builds and re-boots the kernel the
+    same way — this is one failure cascading, not several independent
+    ones.
+  - Run #43 (2026-12-03, commit `6e8543e`,
+    https://github.com/0xmortuex/MortOS/actions/runs/47132607817):
+    Chocolatey tried to fetch `v2026.12.2`'s installer
+    (`qemu-w64-setup-20261202.exe` from `qemu.weilnetz.de`) and the
+    download itself failed with a TLS trust error — QEMU was never
+    installed. An unrelated infra flake (transient CDN/TLS issue), not
+    counted as evidence either way.
+  - Run #44 (2026-12-04, commit `b0bce65`,
+    https://github.com/0xmortuex/MortOS/actions/runs/47359154824):
+    `v2026.12.2` installed successfully this time, and `windows-latest`
+    failed with the identical `boot-check FAILED ... QEMU exit: 1;
+    COM1 so far:` (empty) as run #42.
+  - Run #45 (2026-12-07, commit `a1c12fa`, the current `main` HEAD,
+    https://github.com/0xmortuex/MortOS/actions/runs/47848738033):
+    `v2026.12.5` (build `20261205`) installed, and `windows-latest` failed
+    the same way again.
+
+  So three different `v2026.12.x` Windows QEMU builds (`.1`, `.2`, `.5`)
+  have now each failed the exact same way on first boot, while the one
+  `v2026.8.11` run in this window (#41) got past boot-check fine, and
+  `ubuntu-latest`'s apt-pinned `qemu-system-x86` (`1:10.2.1+ds-1ubuntu3.4`
+  in every run checked, confirmed in run #45's "Install QEMU and xorriso
+  (Linux)" log) has passed every single run in this whole window with no
+  exceptions. `git log --oneline eb54247..a1c12fa` (the four commits that
+  triggered runs #42 through #45: `58dfef5`, `6e8543e`, `b0bce65`,
+  `a1c12fa`) is all `docs:`-only — none touch `build.py`, `boot.s`,
+  `idt.s` or `kmain.mx`'s boot path — so nothing in this repository
+  changed to cause this; the evidence points at a regression (or a new
+  incompatibility with this project's specific `qemu-system-i386.exe
+  -display none -m 256 -accel tcg,tb-size=32 -monitor none -serial
+  file:...` invocation, `build.py:470`, `:500`-`502`) introduced in a QEMU
+  Windows build somewhere between `20260811` and `20261201`. Rewrote the
+  stale item above in place to point here instead of re-describing run
+  #31, and recorded the three-flavors-of-failure trace (version-pin
+  regression, an unrelated deep-gfx-nav flake, an unrelated download
+  flake) so a human doesn't have to re-derive it from the Actions UI.
+  Doc/backlog-only change — did not touch `.github/workflows/ci.yml`,
+  `build.py`, or any kernel source; pinning the `choco install qemu`
+  version is exactly the kind of `build.py`/CI-config change this agent
+  leaves for a human, per `BACKLOG.md`'s own safety rule. Did not run the
+  citation-range or link-resolution scripts this pass — every citation
+  added here is either a `kmain.mx`/`build.py` line already cited
+  elsewhere in this file or a GitHub Actions run URL, neither of which
+  those scripts check, and no `docs/*.md`/`README.md` file was touched.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] Run #41's three `test_gfx.py` "deep" failures (see above) are a
+  distinct, seemingly pre-existing flake in the deep-directory-navigation
+  reselection test, unrelated to the QEMU-version regression this pass
+  focused on — it happened on the known-good `v2026.8.11` build. Worth a
+  human re-running `test_gfx.py` a few times locally (or re-running CI
+  once Windows boots again) to see if it's reproducible or was a one-off
+  timing flake, before deciding whether it needs a fix.
+
+## Doc quality (found 2026-12-09, done same day)
+- [x] `ps` (`programs/ps.mx`, 43 lines) — a complete program that lists the
+  process table — had no usage documentation anywhere in the repo beyond a
+  passing name-drop: `docs/programs.md:52` lists it as "programs only"
+  alongside `kill` and `ed`, but unlike `kill` (which gets its own paragraph
+  under "Processes: what actually exists") `ps` had no description of its
+  `-a` flag, its output columns, or what the default (no-argument) run
+  actually shows. Found 2026-12-09: every unchecked item in this backlog was
+  still an explicitly out-of-scope code/build.py/QEMU-test/repo-structure
+  change (re-read the whole file to confirm, matching every prior daily
+  pass's finding), so this pass looked for source that outgrew its own docs
+  the same way the `ed` and `sysbounds.mx` passes did, and checked the two
+  remaining "programs only" names from `docs/programs.md:52` since `ed` was
+  already fixed on 2026-11-29 — `kill` turned out already documented, `ps`
+  did not. Read `programs/ps.mx` in full and traced its exact output byte
+  for byte: the header string (`programs/ps.mx:15`), the fixed column widths
+  each row writes with `put_u32_w`/`put_pad` (PID 5, STATE 7, STATUS 8, UID
+  4, then NAME with no padding), and the one non-obvious detail — a running
+  process's STATUS field is a hardcoded `"       -"` literal (seven spaces
+  and a dash, `programs/ps.mx:31`) rather than a computed value, sized to
+  land in the same 8-column field `put_u32_w(proc_status(r), 8)` fills for
+  an exited one. Cross-checked the "exactly two rows by default" claim
+  against `proc_init()` (`kmain.mx:2257`-`2262`, the kernel's permanent slot
+  0 record, state fixed at `1`/running, never touched again) and the
+  existing "one permanent kernel record, the running program, and up to 7
+  exited records" description already in this same doc file — confirmed `ps`
+  itself always occupies the "running program" slot while its own syscall
+  loop runs, so a plain `ps` with no disk history ever shows is the kernel
+  plus itself. Also checked the usage-error branch (`programs/ps.mx:7`-`11`):
+  any argument other than exactly `-a`, or more than one argument, prints
+  `usage: ps [-a]` and exits 2. Done 2026-12-09: added a paragraph to
+  `docs/programs.md`'s "Processes: what actually exists" section, right
+  after the existing `kill` paragraph, covering `ps`'s header, column
+  widths, the hardcoded running-status string, the default-vs--a row counts,
+  and the usage-error case. Doc-only change, no kernel/build.py logic
+  touched. Verified every new `file:line` citation by reading the exact
+  cited lines against current source (not a range check), and wrote and ran
+  a throwaway citation-range script (630 citations across `README.md` +
+  `docs/*.md` + `ARCHITECTURE.md`/`ROADMAP.md`/`DECISIONS.md`/`BLOCKERS.md`/
+  `CHANGELOG.md`, 0 out of range among those it could resolve — the external
+  `Mort`-repo citation isn't a local file so it's silently skipped rather
+  than flagged, same net effect as prior passes' explicit label) and a
+  heading-slug link-resolution script (87 links; the same two pre-existing
+  flagged anchors in `docs/shell.md`/`docs/programs.md` noted by the
+  2026-12-04 pass showed up again, untouched by this change, and the link
+  this pass's new paragraph sits near was not among them since the
+  paragraph adds no new links or anchors).
+
+## Doc quality (found 2026-12-10, done same day)
+- [x] `docs/programs.md:50`-`53` states that `ls`, `cat` and `echo` "exist
+  both as programs and as shell builtins" and that the builtin is "only the
+  fallback" implying the two are interchangeable, but never actually
+  compared their behavior. Found 2026-12-10: every unchecked item in this
+  backlog was still an explicitly out-of-scope code/build.py/QEMU-test/CI
+  change (re-read the whole file to confirm), so this pass went looking for
+  source that had outgrown its own docs, same method as the `ps`/`ed`
+  passes, and checked the one claim in `docs/programs.md` that had never
+  been verified rather than just asserted: whether the builtin fallbacks
+  really are full equivalents of the programs. They are not. Traced each
+  builtin's exact dispatch condition in `run_command_impl` against its
+  matching program: `cat`'s builtin (`kmain.mx:3068`-`3091`) and `echo`'s
+  (`kmain.mx:3435`-`3439`) both match only `starts_with(cmd, "<name> ")`
+  with no `streq(cmd, "<name>")` case, so a bare `cat`/`echo` on a machine
+  that falls back to them (no disk, or a disk image predating
+  `/bin/cat.bin`/`/bin/echo.bin`) falls through to `unknown command`
+  (`kmain.mx:3443`-`3444`) instead of the program's own no-argument
+  behavior (`programs/cat.mx:22`-`25`: prints `usage: cat <file>...`, exits
+  2; `programs/echo.mx:3`-`14`: prints a blank line, exits 0) — confirmed by
+  reading `try_migrated_program` (`kmain.mx:2873`-`2887`, which does gate on
+  `streq(cmd, "cat")`/`streq(cmd, "echo")` to decide whether to *try* the
+  program, a separate, earlier check from the builtin's own dispatch
+  condition it falls through to on failure). `ls`'s builtin
+  (`kmain.mx:2976`-`3027`) does have the matching `streq` case, but — like
+  `cat` — treats everything after `"ls "` as one unsplit path (builtins
+  slice the raw command string directly, e.g. `(cmd as u32 + 4) as *u8` for
+  `cat`, rather than using the `argc`/`argv` word-splitting a program gets),
+  so `ls /bin /home` resolves the literal nonexistent path `/bin /home`
+  (traced through `fs_resolve`, `kmain.mx:1624`-on: it splits only on `/`
+  and NUL, so the embedded space stays inside one path component) and
+  prints `not found: /bin /home`, rather than listing both directories
+  under their own `<dir>:` headers the way `programs/ls.mx:50`-`53` does
+  for more than one argument. Done 2026-12-10: added a "The builtin
+  fallbacks are not full equivalents" subsection to `docs/programs.md`
+  right after the existing `ls`/`cat`/`echo` paragraph, covering all three
+  gaps with the citations above. Doc-only change, no kernel logic touched
+  (the behavior was traced statically from `fs_resolve`'s own split logic
+  and the dispatch `streq`/`starts_with` conditions, not from a QEMU boot,
+  since none of it depends on timing or hardware). Verified every new
+  `file:line` citation by reading the exact cited lines against current
+  source, re-ran the repo-wide citation-range script (unchanged from
+  2026-12-09: 0 out of range) and the heading-slug link script (0 new
+  broken links; the same two pre-existing flagged anchors from prior passes
+  are untouched).
+
+## Doc quality (found 2026-12-11, done same day)
+- [x] The "two pre-existing flagged anchors in `docs/shell.md`/`docs/programs.md`"
+  that the 2026-12-04, 2026-12-09, and 2026-12-10 passes each re-noted as a
+  known, untouched link-check finding without ever resolving it. Found
+  2026-12-11: every unchecked item in this backlog was still an explicitly
+  out-of-scope code/build.py/QEMU-test/repo-structure change (re-read the
+  whole file to confirm, matching every prior daily pass's finding), so this
+  pass finally tracked down what those three passes' own throwaway scripts
+  were actually flagging, instead of re-noting it a fourth time. The two
+  flagged links are `docs/shell.md`'s link to `docs/fs-design.md` using
+  anchor `fs-design.md#26-deletion--documented-limitation` and
+  `docs/programs.md`'s link to `docs/testing.md` using anchor
+  `testing.md#test_execpy--running-compiled-programs` —
+  both anchors have a double hyphen where the target heading has an em dash
+  flanked by spaces (`### 2.6 Deletion — documented limitation`,
+  `` ### `test_exec.py` — running compiled programs ``). Wrote a from-scratch
+  link-resolution script (GitHub-heading-slug rules: strip markdown
+  formatting and punctuation, lowercase, then replace *each* space character
+  with a hyphen) and ran it first with a naive `re.sub(r'\s+', '-', text)`
+  space-collapsing step, which is what reproduced the "flagged" result these
+  three passes kept seeing — but that collapsing step is wrong: GitHub's own
+  anchor slugs do not collapse runs of hyphens (confirmed against this
+  repo's own established, working convention — e.g. `docs/fs-design.md`'s
+  real heading slug for "2.6 Deletion — documented limitation" already
+  renders as the double-hyphen `26-deletion--documented-limitation`, which
+  is exactly the anchor both links use, and every prior pass that *wrote* a
+  new em-dash-heading link in this backlog used the same double-hyphen form
+  and it worked). Fixing just that one collapsing bug in the checker script
+  and re-running it across every `.md` file in the repo: 0 broken links.
+  Net finding: both flagged anchors were correct all along; the three prior
+  passes' own ad hoc verification scripts had the bug, not the docs. No doc
+  or source file needed a change for this half of the pass. Re-ran the
+  corrected link-resolution script one more time after this pass's own
+  change below to confirm it still reports 0 broken links across `README.md`
+  + all of `docs/*.md`.
+- [x] `draw_text_abs` (`kmain.mx:445`-`456`) is dead code with a stale
+  comment claiming an active purpose it no longer has. Found 2026-12-11
+  while looking for a second, more substantive finding after closing out the
+  anchor investigation above: re-ran the "grep every `fn` for call-site
+  count" technique this backlog has used repeatedly (`fs_create`,
+  `font_data.mxinc`, `net/dns.mx`, the `net/*.mx` unused-function cluster,
+  `draw_tab`/`draw_topbar`) across every `.mx` file plus `boot.s` this time —
+  previous passes using this technique predate the Borehole GUI rewrite
+  (2026-11-10), so a fresh sweep was overdue. It turned up `draw_text_abs`:
+  defined once, zero other occurrences of the name anywhere in the tree
+  (`kmain.mx`, every `net/*.mx`, `ui/borehole.mx`, every `programs/*.mx`).
+  Its own comment said it draws text "for desktop chrome" — chrome (window
+  titles, the top bar) that the Borehole rewrite deleted wholesale, per this
+  backlog's existing "OBSOLETE 2026-11-10" entries for `draw_tab`/
+  `open_launcher`/`switch_app`. Confirmed `draw_glyph` itself (the function
+  `draw_text_abs` wraps) is still very much alive, called directly by
+  `ui/borehole.mx` (e.g. `ui/borehole.mx:578`) without going through this
+  wrapper — so Borehole replaced the role, it didn't just lose the caller.
+  Done 2026-12-11: rewrote the comment in place (`kmain.mx:445`, one line
+  before and after so no citation below it shifted — verified `wc -l
+  kmain.mx` is still 3809 lines before and after) to state it's unused and
+  why, with the real replacement (`ui/borehole.mx` calling `draw_glyph`
+  directly) named instead of the stale "desktop chrome" claim. Added a
+  matching paragraph to `docs/architecture.md`'s existing "Orphaned files"
+  section (previously only `font_data.mxinc`), citing the same grep result
+  and the live `draw_glyph` call site. Comment/doc-only change, no kernel
+  logic touched. Verified both new citations against current source and
+  re-ran the corrected link-resolution script (0 broken) and a citation-
+  range script scoped to `README.md` + `docs/*.md` (1366 `file:line`
+  citations checked repo-wide including this backlog's own historical ones;
+  0 out of range among `README.md`/`docs/*.md` — the only out-of-range/
+  missing-file hits are in this file's own pre-rewrite historical entries,
+  e.g. stale `net/settings.mx:` citations from before that file was deleted,
+  which is this document's own established convention of leaving historical
+  citations as they were, not a live-doc defect).
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] `git rm`-ing the `draw_text_abs` function body (`kmain.mx:445`-`456`,
+  now confirmed dead and documented above) is safe for a human to do without
+  a QEMU boot test — deleting an uncalled function changes no behavior — but
+  is left undone here since removing code (as opposed to fixing a comment
+  about it) is outside this docs-only pass's scope. Same category as the
+  already-open `git rm font_data.mxinc` item above.
+
+## Doc quality (found 2026-12-13, done same day)
+- [x] `docs/borehole-concept.md`'s "Navigation" section cited `ui_objects_key`,
+  `ui_core_key`, `ui_machine_key` and `ui_terminate_key` at `ui/borehole.mx:1195`,
+  `:1342`, `:1548` and `:1619` for the claim that Backspace climbs back up exactly
+  like Esc in those four screens — all four citations had drifted from later edits
+  to `ui/borehole.mx` (the real `fn` lines are `1188`, `1333`, `1541` and `1613`).
+  Found 2026-12-13: every unchecked item in this backlog was still an explicitly
+  out-of-scope code/build.py/QEMU-test/CI/repo-structure change (re-read the whole
+  file to confirm, matching every prior daily pass's finding), so this pass grepped
+  every `ui/borehole.mx:` citation across `README.md`/`docs/*.md`/`BACKLOG.md` (the
+  same citation-drift class the 2026-12-11 pass found in `kmain.mx` comments) and
+  checked each one against the current file. Only `docs/borehole-concept.md`'s four
+  key-handler citations had drifted; every other `ui/borehole.mx:` citation in
+  `README.md`/`docs/accounts.md`/`docs/architecture.md`/`docs/hardware.md`/
+  `docs/memory-map.md`/`docs/networking.md`/`docs/programs.md`/`docs/shell.md`
+  (18 more citations, checked by reading the exact cited line in each case, not
+  just a range check) still lands on the function or statement it names. While
+  fixing the citation, re-verified the underlying claim itself is still true by
+  reading all four key handlers (`ui_objects_key` `ui/borehole.mx:1188`-`1196`,
+  `ui_core_key` `:1333`-`1346`, `ui_machine_key` `:1541`-`1549`, `ui_terminate_key`
+  `:1613`-`1625`): each still has `if sc == 1 || sc == 14 { ... }` (scancode 1 is
+  Esc, 14 is Backspace) driving the identical climb-out call the bare Esc case
+  would. Also checked the doc's contrasting claim that the lock screen's Backspace
+  "deletes the last character typed" rather than climbing out: `ui_lock_key`
+  (`ui/borehole.mx:1684`-`1708`) has a separate `sc == 14` branch (`:1695`-`1700`)
+  that decrements `g_lock_len` and redraws the field, with no climb-out call —
+  confirmed accurate, and added this citation to the doc since it previously had
+  none. Done 2026-12-13: fixed all four drifted line numbers in place and added
+  the `ui_lock_key` citation backing the existing contrast sentence. Doc-only
+  change, no kernel/build.py logic touched (the behavior was read statically from
+  the scancode dispatch, not from a QEMU boot). The edited sentence adds no new
+  markdown links or headings, so no link-resolution re-check was needed.
+
+## Doc quality (found 2026-12-14, done same day)
+- [x] The CI-status thread tracked since 2026-11-21 above (`main` red on
+  `windows-latest` from an upstream QEMU-version regression, most recently
+  detailed in the 2026-12-08 entry above) is resolved: CI is green on both
+  platforms again as of the latest run. Found/confirmed 2026-12-14: every
+  unchecked item in this backlog was still an explicitly out-of-scope
+  code/build.py/QEMU-test/repo-structure change (re-read the whole file to
+  confirm, matching every prior daily pass's finding), so this pass
+  re-checked the one tracked *live* external fact in this backlog — CI
+  status — the same way the 2026-11-22 and 2026-12-08 passes did, since
+  nothing says a red CI stays red once written. Pulled every run via `gh
+  api repos/0xmortuex/MortOS/actions/runs` (branch `main`) and each run's
+  per-job and per-job-log endpoints:
+  - Runs #46-#49 (2026-12-08 to 2026-12-11, commits `3d387c9`/`317def5`/
+    `2d32f1b`/`dced94b`) all failed `windows-latest` the identical way the
+    2026-12-08 entry already described: Chocolatey's `qemu` package stayed
+    at `v2026.12.5` (build `20261205`) across all four runs, and each one's
+    "Build and boot to the shell" step printed `boot-check FAILED: no shell
+    prompt on COM1 within 60 s (QEMU exit: 1); COM1 so far:` (empty) before
+    every later step failed as the same cascade; `ubuntu-latest` passed all
+    four runs cleanly.
+  - Run #50 (2026-12-13, commit `3c6e471`,
+    https://github.com/0xmortuex/MortOS/actions/runs/49124170331):
+    Chocolatey pulled `v2026.12.11` (build `20261211`, installer
+    `qemu-w64-setup-20261211.exe` from `qemu.weilnetz.de`) — the first
+    Windows QEMU build newer than the three (`.1`/`.2`/`.5`) the
+    2026-12-08 entry already confirmed broken — and both jobs passed in
+    full, every step through `test_gfx.py`, on both platforms.
+  This narrows the regression window the 2026-12-08 entry left open:
+  broken on Windows in QEMU `v2026.12.1` through at least `v2026.12.5`,
+  fixed by `v2026.12.11`. No CI run in this repository's history used a
+  Windows QEMU build between `.5` and `.11`, so the exact upstream fix
+  commit stays unknown — not something a docs-only pass can narrow further
+  without triggering extra CI runs, which is outside this agent's scope.
+  `git log --oneline dced94b..3c6e471` is a single `docs:` commit, so
+  nothing in this repository caused the change either way, consistent with
+  the 2026-12-08 entry's own conclusion that this was an upstream QEMU
+  Windows regression, not a MortOS bug. Done 2026-12-14: checked off the
+  original 2026-11-21 tracking item above (it was pointing at a now
+  outdated "CI is red" claim) with a note forward to this entry, rather
+  than editing the 2026-12-08 entry's own prose, since that entry is a
+  direct account of that day's `gh api` output and shouldn't be rewritten
+  to describe a later day's runs. Doc/backlog-only change — did not touch
+  `.github/workflows/ci.yml`, `build.py`, or any kernel source. Did not
+  re-run the citation-range/link-resolution scripts: no `file:line`
+  citation or markdown link was added or changed, only GitHub Actions run
+  IDs and QEMU version strings, which those scripts don't check.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [x] `ROADMAP.md`'s "What's changed since this audit" CI bullet
+  (`ROADMAP.md:37`-`42`) still names run #31 (2026-11-21) as the latest
+  known CI status, which has been superseded twice over in `BACKLOG.md`
+  since (the 2026-12-08 entry and this 2026-12-14 entry) without
+  `ROADMAP.md` itself being updated to point at either. Worth rewriting
+  that bullet to defer to `BACKLOG.md`'s own CI-status thread instead of
+  repeating a run number that will keep going stale — the same way
+  `ROADMAP.md`'s own "has not been re-walked" note already defers to
+  `BACKLOG.md` for the memory-safety bugs (ranked gap 8). Done 2026-12-15:
+  rewrote `ROADMAP.md:37`-`47` to drop the hardcoded run #31/`test_fs.py`
+  claim entirely and instead point at `BACKLOG.md`'s CI-status thread by
+  name ("search that file for \"CI-status thread\""), summarizing the
+  thread's latest entry (`BACKLOG.md:3791`-`3838`, 2026-12-14: green on
+  both platforms again, after an upstream QEMU-on-Windows regression in
+  Chocolatey builds `v2026.12.1`-`.5` that the thread traced and confirmed
+  fixed by `v2026.12.11`, run #50, 2026-12-13). Re-verified the cited
+  `BACKLOG.md:3791`-`3838` range still holds that exact entry (re-read it
+  in full) and that the run #50 URL in that entry matches what I quoted.
+  Doc-only change (`ROADMAP.md`), no kernel/build.py/CI-config logic
+  touched. Did not re-run the repo-wide citation-range/link-resolution
+  scripts: the only citations touched are `BACKLOG.md:` line numbers and
+  a GitHub Actions run URL, neither of which those scripts check, and no
+  `docs/*.md`/`README.md` file or markdown link was touched.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake (first
+  noted as a fresh, unactioned finding in the 2026-12-08 entry's own
+  follow-up above) has not recurred in any run since — runs #46-#50 all
+  show `test_gfx.py` passing in full wherever it ran — but five runs over
+  eleven days isn't enough to call it fixed rather than just rare. Still
+  worth a human keeping an eye on it rather than closing the question
+  outright.
+
+## Doc quality (found 2026-12-16, done same day)
+- [x] `docs/architecture.md`'s "Borehole interface" section described
+  `restore_desktop()` right after the sentence "Lock and Sleep return to
+  whichever scene opened them (`g_return_scene`)" — reading the two
+  sentences together left the strong impression that `restore_desktop()`
+  is how Lock/Sleep exit. Found 2026-12-16: every unchecked backlog item
+  was still an explicitly out-of-scope code/build.py/QEMU-test change
+  (re-read the whole file to confirm, matching every prior daily pass's
+  finding — citation-range script also re-run fresh this pass: 675
+  citations across `README.md`+`docs/*.md`+`ARCHITECTURE.md`/`ROADMAP.md`/
+  `DECISIONS.md`/`BLOCKERS.md`/`CHANGELOG.md`, 0 out of range beyond the
+  already-known, already-labeled external `mort/parser.py` citation; link
+  check also re-run fresh, 96 relative links, 0 broken beyond the two
+  already-known double-hyphen em-dash anchors noted in earlier entries),
+  so this pass went back to the still-open "dead `restore_desktop()`"
+  Code follow-up (tracked since 2026-11-10) to re-verify it's still
+  accurate before leaving it untouched again, and re-read the actual
+  Lock/Sleep exit paths while there. They don't call `restore_desktop()`
+  at all: a correct password in `ui_lock_key` (`ui/borehole.mx:1688`) and
+  any key on the sleep screen, via `ui_on_key`'s `SC_SLEEP` branch
+  (`ui/borehole.mx:1935`), both call `ui_show_scene(g_return_scene,
+  false)` instead — which can land on any scene, not just the shell
+  gallery. `restore_desktop()` (`ui/borehole.mx:1836`-`1843`) always sets
+  `g_scene = SC_SHELL` unconditionally, so even if something did call it,
+  it couldn't implement "return to whichever scene opened them" — it's a
+  different mechanism for a different, currently-nonexistent caller.
+  Re-confirmed by a fresh grep across every `kmain.mx`/`ui/borehole.mx`/
+  `net/*.mx` line: `restore_desktop` still has exactly one match, its own
+  `fn` line — same finding as 2026-11-10, still true five weeks later.
+  Done 2026-12-16: rewrote the two sentences in `docs/architecture.md` to
+  name the real exit mechanism and both its call sites, then describe
+  `restore_desktop()` as the separate, still-unreferenced function it is,
+  with a pointer to this file's own open Code follow-up rather than
+  guessing at an answer. Doc-only change (`docs/architecture.md`), no
+  kernel/build.py logic touched. Verified both new `ui/borehole.mx`
+  citations (`:1688`, `:1935`) and the `restore_desktop()` range
+  (`:1836`-`1843`) by reading the exact lines against current source, and
+  re-ran both checker scripts after the edit: 678 citations (3 added), 0
+  out of range beyond the one already-known external citation; 96 links,
+  0 broken beyond the two already-known anchors.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The underlying code question this pass left untouched is still
+  open: is `restore_desktop()` (`ui/borehole.mx:1836`-`1843`) a serial-
+  console hook that was meant to land alongside the `feat/boot-tests-ci`
+  serial-input work and didn't, or just a comment describing a plan that
+  never got picked up? A human would need to trace the serial-input
+  handling path (added by `7159acd`) and either wire this in or delete it
+  as dead code, plus a QEMU/serial boot test either way — not a doc fix
+  on its own. Same item first opened 2026-11-10; still true 2026-12-16.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake (tracked
+  since the 2026-12-08 entry) still has not recurred in any run since —
+  unchanged this pass, not re-checked today beyond noting it's still the
+  one open monitoring item in this file.
+
+## Doc quality (found 2026-12-17, done same day)
+- [x] `ROADMAP.md`'s frozen 2026-11-08 feature matrix still carried a fully
+  stale row: "Processes and threads | Missing | Read: no task structures.
+  One synchronous program. Measured: `ps` gives `unknown command`"
+  (`ROADMAP.md:97`, line number before this pass's edit). Found 2026-12-17:
+  every unchecked backlog item above was still an explicitly out-of-scope
+  code/build.py/QEMU-test change (re-read the whole file to confirm,
+  matching every prior daily pass's finding), so this pass went looking for
+  a feature-matrix row the existing "What's changed since this audit"
+  section (`ROADMAP.md:12`-`53`) hadn't yet caught up to, the same technique
+  that produced several of that section's own bullets. The "Programs" bullet
+  there already flags `ps`/`kill` as real `/bin` programs and the stale
+  "Editor: Missing" row, but never mentioned the separate "Processes and
+  threads" row two lines below it in the matrix, even though the same
+  `ps`-gives-`unknown command` claim it quotes is exactly as stale. Read
+  `kmain.mx`'s process code in full to ground the fix: a real 8-record
+  process table (`g_proc`, `kmain.mx:46`) now exists, populated by
+  `proc_init` (`kmain.mx:2257`-`2262`, the kernel's permanent pid-1 record),
+  `proc_start` (`kmain.mx:2265`-`2297`) and `proc_finish`
+  (`kmain.mx:2312`-`2317`), read by `ps` through syscall 14 (`sys_procnext`,
+  `kmain.mx:2545`-`2561`) and ended by `kill` through syscall 15
+  (`sys_kill`, `kmain.mx:2563`-`2569`) — already documented in full by
+  `docs/programs.md`'s "Processes: what actually exists" section and
+  `BLOCKERS.md`'s "Process model" section, and summarized in
+  `ARCHITECTURE.md:109`, so none of this was new research, just an
+  unflagged cross-reference the ROADMAP amendment section had missed. Still
+  true and unchanged: no scheduler, no preemption, and at most one program
+  alive at a time (confirmed by re-reading `BLOCKERS.md`'s "not real, and
+  not pretended" paragraph). Done 2026-12-17: added a new bullet to
+  `ROADMAP.md`'s "What's changed since this audit" section naming the row
+  and both stale halves, citing every function above plus the three docs
+  that already cover the real behavior — following the section's own
+  established convention of amending via a new dated bullet rather than
+  editing the frozen table itself (same convention used for the CI bullet,
+  2026-12-15 entry above). Doc-only change (`ROADMAP.md`), no kernel/
+  build.py logic touched. Verified every new `kmain.mx:` citation by
+  reading the exact lines against current source (not range-checked only)
+  and re-ran the repo-wide markdown-link resolution check across
+  `README.md` + all of `docs/*.md` + `ROADMAP.md`/`ARCHITECTURE.md`/
+  `BLOCKERS.md`/`CHANGELOG.md`/`DECISIONS.md`: 0 broken relative links. This
+  bullet adds no new link, so no citation-range script was needed beyond
+  the manual line-by-line read.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The underlying code question left open from 2026-11-10/2026-12-16 is
+  still open: is `restore_desktop()` (`ui/borehole.mx:1836`-`1843`) an
+  intended serial-console hook that never got wired in, or dead code? Not
+  re-investigated this pass; carried forward unchanged.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.
+
+## Doc quality (found 2026-12-18, done same day)
+- [x] `docs/settings.md` had **zero** `file.mx:line` citations — every other
+  file under `docs/` has dozens (`docs/accounts.md` 70, `docs/shell.md` 141,
+  `docs/networking.md` 87, down to `docs/testing.md`'s smallest at 6), but
+  `settings.md` had none at all, despite describing real functions and
+  globals throughout (`ui_compose_machine()`, `ui_machine_run()`,
+  `ui_clock_text()`, `rtc_reg()`, `g_heap_brk`, `g_our_ip`, etc.) — a direct
+  miss against this file's own rule that "every factual claim in a doc must
+  be grounded in the actual source (cite `file:line`)". Found 2026-12-18:
+  every unchecked backlog item above was still an explicitly out-of-scope
+  code/build.py/QEMU-test change (re-read the whole file to confirm,
+  matching every prior daily pass's finding), so this pass measured
+  citation density across every file in `docs/` with a quick grep count
+  looking for the next uncovered angle, rather than re-running the
+  citation-range/link-resolution checks cold again — `settings.md` stood
+  out immediately. Read every function and global the file names in
+  `ui/borehole.mx` (`ui_compose_machine` `:1441`-`1492`, `ui_ram_mib`
+  `:1367`-`1383`, `ui_machine_uptime` `:1494`-`1497`, `ui_init`'s resolution
+  check `:1865`-`1868`, `ui_fatal` `:87`-`96`, `ui_machine_run`
+  `:1518`-`1531`, `ui_machine_key` `:1541`-`1549`, `ui_clock_text`
+  `:545`-`558`, the `M`-key dispatch `:743` and `:1845`-`1849`) and
+  `kmain.mx` (`g_ticks` `:16`, `g_disk_ok` `:23`, `g_fs_ok` `:24`,
+  `g_heap_base` `:75`, `g_heap_brk` `:77`, `rtc_reg` `:3646`-`3648`,
+  `fs_now` `:1532`-`1538`), plus the `net/*.mx` globals and functions behind
+  every Actions-table row (`net/netapp.mx`, `net/netcfg.mx`,
+  `net/rtl8139.mx`, `net/hci_usb.mx`, `net/hardware.mx`, `net/audio.mx`) to
+  verify each existing claim against current source before citing it — all
+  checked out accurate, no drift found, this was purely a missing-citation
+  gap. Done 2026-12-18: added a `file:line` citation next to every claim in
+  `docs/settings.md`, following this repo's established format (single
+  line in parens, or a `` `:N`-`M` `` range for a cited function/block), and
+  wrote precise sub-ranges (e.g. `ui_init`'s two-line resolution check,
+  not its whole body) where the claim covers only part of a function.
+  Doc-only change (`docs/settings.md`), no kernel/build.py logic touched.
+  Verified every new citation by reading the exact lines against current
+  source (not range-checked only), and wrote a throwaway Python check
+  (not committed) that walked every `file.mx:line` citation across
+  `README.md` + all of `docs/*.md` + `ROADMAP.md`/`ARCHITECTURE.md`/
+  `BLOCKERS.md`/`CHANGELOG.md`/`DECISIONS.md`: 626 citations, 0 out of
+  range (the known external `mort/parser.py` citations use a different
+  `path:N-M` format inside one backtick pair and aren't matched by either
+  this check or the stricter one past passes used, so they're excluded
+  from both the same way). A second throwaway check resolved all 88
+  relative markdown links the same way: 0 newly broken, reproducing the
+  same two already-known double-hyphen em-dash anchors noted in the
+  2026-12-16 entry and no others.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The underlying code question left open from 2026-11-10/2026-12-16 is
+  still open: is `restore_desktop()` (`ui/borehole.mx:1836`-`1843`) an
+  intended serial-console hook that never got wired in, or dead code? Not
+  re-investigated this pass; carried forward unchanged.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.
+
+## Doc quality (found 2026-12-19, done same day)
+- [x] `docs/programs.md`'s syscall ABI section already stated the path-length
+  rule ("up to 63 characters, with each component up to 23") but named no
+  function and cited no line — a miss against this file's own grounding
+  rule, and a loose end `docs/fs-design.md`'s `fs_parent_of` overflow
+  writeup (2026-10-08 entry above) left unexplained: that overflow needs an
+  over-length path to reach `fs_parent_of` at all, so why does it hit the
+  shell's `mkdir`/`write` but apparently never the syscall-level `write
+  file`/`stat`/`readdir`/`read file` calls programs use for the exact same
+  operations? Found 2026-12-19: every unchecked backlog item above was
+  still an explicitly out-of-scope code/build.py/QEMU-test change (re-read
+  the whole file to confirm, matching every prior daily pass's finding),
+  and a fresh `fn`-call-site-vs-every-doc name search across
+  `kmain.mx`+`net/*.mx` (472 functions checked this time, including
+  `programs/`/`ui/borehole.mx`) turned up mostly already-known
+  small-accessor false positives, but one real miss: `path_check`
+  (`kmain.mx:2414`-`2435`), a 21-line function with actual logic (not a
+  one-line accessor), referenced by name in zero docs despite enforcing the
+  exact rule `docs/programs.md` already states in prose. Traced it in full:
+  it runs first in all four path-taking syscall handlers — `sys_stat`
+  (`kmain.mx:2467`-`2475`), `sys_readdir` (`kmain.mx:2477`-`2494`),
+  `sys_fread` (`kmain.mx:2496`-`2506`), `sys_fwrite`
+  (`kmain.mx:2508`-`2543`) — at `kmain.mx:2468`/`2478`/`2497`/`2509`, each
+  returning its `-ENAMETOOLONG` (36) or `-EFAULT` (14) immediately on a
+  nonzero result, before `fs_resolve` or `fs_parent_of` ever run. Its own
+  header comment names exactly why: "Bounds match the kernel's fixed path
+  buffers (fs_parent_of: 64 and 24 bytes)" (`kmain.mx:2412`-`2413`) — the
+  same 64-byte `ppath`/24-byte `leaf` buffers the 2026-10-08 overflow
+  writeup already covers. Grepped every call site of `fs_parent_of`
+  (exactly three, confirmed by grep, not an undercount): `fs_mkdir`
+  (`kmain.mx:1879`, no `path_check` anywhere upstream — reached straight
+  from the shell's `mkdir ` dispatch, `kmain.mx:3028`-`3029`), `write`'s
+  create path (`kmain.mx:3118`, same — shell's `write ` dispatch,
+  `kmain.mx:3092`-`3093`, calls `fs_parent_of` directly with no validation
+  of its own), and `sys_fwrite` (`kmain.mx:2516`, reached only after its own
+  `path_check` call at `kmain.mx:2509` has already returned `0`). So the
+  split is exactly as suspected, and deliberate rather than an oversight in
+  one direction or the other: the syscall file API validates length before
+  ever touching the filesystem layer, and the shell's `mkdir`/`write`
+  commands were simply never given the same guard. Done 2026-12-19: added a
+  citation to `path_check` to `docs/programs.md`'s existing path-length
+  sentence, and a new paragraph to `docs/fs-design.md` right after the
+  `fs_parent_of` overflow paragraph it explains, cross-linked both ways.
+  Doc-only change (`docs/programs.md`, `docs/fs-design.md`), no
+  kernel/build.py logic touched — `path_check` and `fs_parent_of` were read,
+  not edited. Verified every new citation by reading the exact lines
+  against current source (not range-checked only), and wrote a throwaway
+  Python link-resolution check (not committed) over `README.md` + all of
+  `docs/*.md`: 0 broken relative links, including the two new ones added
+  this pass.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The underlying code question left open from 2026-11-10/2026-12-16 is
+  still open: is `restore_desktop()` (`ui/borehole.mx:1836`-`1843`) an
+  intended serial-console hook that never got wired in, or dead code? Not
+  re-investigated this pass; carried forward unchanged.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.
+- [x] `path_check` (`kmain.mx:2414`-`2435`) is itself worth a second look by
+  a human with a local QEMU boot test: it rejects a path over 63 total/23
+  per-component characters with `ENAMETOOLONG`, but `user_str_ok`
+  (`kmain.mx:2394`-`2410`, called first, `kmain.mx:2415`) only checks that
+  the string lies in a permitted range and is NUL-terminated *within* it —
+  not investigated how long a string it tolerates before giving up, so
+  there may be a second, larger bound (or none) interacting with the
+  63-character one in a way this pass did not trace. Doc-only risk, not a
+  known bug — flagged for a future pass to either grounded-document or rule
+  out, not acted on today. **Resolved 2026-12-20** (see entry below): there
+  is a second, larger bound, and it never weakens `path_check`'s own limit.
+
+## Doc quality (found 2026-12-20, done same day)
+- [x] Closed the open question above (carried from 2026-12-19): read
+  `user_str_ok` (`kmain.mx:2394`-`2410`) in full. It gates `path_check` by
+  requiring the pointer to fall in one of the two ranges a syscall pointer
+  may ever point into — `0x00A00000`-`0x00A20000` (128 KiB, the program's
+  image/bss/stack) or `0x009F0100`-`0x009F0800` (1,792 bytes, the line
+  buffer/argv area), both already named in `docs/programs.md`'s
+  pointer-bounds paragraph — then scans forward byte by byte for a NUL,
+  stopping (and returning `false`) at that range's end if it never finds
+  one (`kmain.mx:2396`-`2399` for the range checks, the loop itself
+  `kmain.mx:2404`-`2408`). So its bound is real and finite (131,072 or
+  1,792 bytes depending which range `p` is in), not unbounded and not a
+  fixed constant — but both figures are larger than `path_check`'s own
+  63-character limit, so for any string that actually reaches
+  `path_check`'s component-counting walk, that walk's own 63-character
+  check fires first; `user_str_ok`'s only visible effect is on a pointer
+  into the 128 KiB range whose buffer is never NUL-terminated at all, where
+  it scans up to the full 131,072 bytes before giving up and returning
+  `-EFAULT` (14) — a bounded but comparatively long scan, not a second,
+  smaller `ENAMETOOLONG` cutoff. Verified the two range constants and the
+  loop logic by reading `kmain.mx:2394`-`2410` directly (not summarized
+  from memory) and cross-checked both ranges' sizes and names against
+  `docs/programs.md`'s existing pointer-bounds paragraph (lines 146-151)
+  to confirm consistent terminology before writing the new text. Done
+  2026-12-20: added a paragraph to `docs/fs-design.md` right after the
+  existing `path_check`/`fs_parent_of` paragraph it extends, with the new
+  `kmain.mx:2394`-`2410`, `kmain.mx:2396`-`2397`, and `kmain.mx:2398`
+  citations, cross-linked to `docs/programs.md`'s pointer-bounds table.
+  Doc-only change (`docs/fs-design.md`), no kernel/build.py logic touched —
+  `user_str_ok` and `path_check` were read, not edited. Verified every new
+  citation by reading the exact lines against current source (not
+  range-checked only), and wrote a throwaway Python citation-range check
+  (not committed) over `README.md` + all of `docs/*.md` +
+  `ROADMAP.md`/`ARCHITECTURE.md`/`BLOCKERS.md`/`CHANGELOG.md`/
+  `DECISIONS.md`: 640 `file.mx:line`/`file.s:line`/`file.py:line` citations
+  checked, 0 out of range. A second throwaway check resolved all 75
+  relative markdown links across `README.md` + `docs/*.md`: 0 broken,
+  reproducing the same already-known double-hyphen em-dash anchor noted in
+  past entries and no new breakage.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The underlying code question left open from 2026-11-10/2026-12-16 is
+  still open: is `restore_desktop()` (`ui/borehole.mx:1836`-`1843`) an
+  intended serial-console hook that never got wired in, or dead code? Not
+  re-investigated this pass; carried forward unchanged.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.
+
+## Doc quality (found 2026-12-21, done same day)
+- [x] `docs/architecture.md`'s "console seam" paragraph documented that
+  `put_cell_at`'s graphics branch keeps shell text in `g_cells` regardless of
+  which scene is on screen, but never mentioned that the same `put_cell_at`
+  call also mirrors every cell to COM1 — unconditionally, with no scene gate
+  at all — so the serial side of "the console seam" had no doc anywhere,
+  despite `serial_mirror`, the function that does it, having real,
+  non-trivial logic (row/column tracking, backspace-based resync, a control-
+  byte substitution) that no doc named by that function. Found 2026-12-21:
+  every unchecked backlog item above was still an explicitly out-of-scope
+  code/build.py/QEMU-test change (re-read the whole file to confirm,
+  matching every prior daily pass's finding), so this pass ran the usual
+  `fn`-name-vs-every-doc search across `kmain.mx`+`net/*.mx`+`ui/borehole.mx`+
+  `programs/**/*.mx` (474 functions checked) and, among the usual small-
+  accessor false positives, found a cluster worth reading in full: `serial_
+  putc`/`serial_newline`/`serial_mirror`/`enable_cursor` (`kmain.mx:576`-
+  `623`). Traced `serial_mirror`'s only caller, `put_cell_at`
+  (`kmain.mx:752`-`759`): it calls `serial_mirror(row, col, ch)` at
+  `kmain.mx:753`, *before* branching on `g_gfx`, so every cell write reaches
+  COM1 whether or not graphics mode is active. Cross-checked that against
+  `ui_put_cell` (`ui/borehole.mx:581`-`590`), which keeps every cell in
+  `g_cells` unconditionally but only calls `ui_cell_draw` — the actual pixel
+  paint — when `g_scene == SC_SHELL && !g_wipe_on` (`:588`-`589`): the scene
+  gate decides only what gets drawn, never what gets mirrored to serial. Net
+  effect, previously undocumented: a COM1 session can run shell commands and
+  read their full output while the display shows the surface, Objects, a
+  core sample, or the lock screen — none of which pause or redirect the
+  mirror. Also read `clear_screen`/`scroll_up`/`move_cursor`
+  (`kmain.mx:793`-`801`, `:805`-`824`, `:896`-`906`) end to end looking for a
+  matching serial branch and found none in any of the three — only
+  `put_cell_at` and `feed()` (`kmain.mx:827`-`835`) ever touch
+  `g_ser_row`/`g_ser_col` (`kmain.mx:51`-`52`) — so `clear` has no effect on
+  COM1 at all; the next mirrored cell just resyncs to its own row/column with
+  nothing marking where a clear happened. Done 2026-12-21: added a new
+  paragraph to `docs/architecture.md` right after the existing "console
+  seam" paragraph it extends, naming `serial_mirror`'s resync algorithm (new
+  row -> CRLF via `serial_newline`, `kmain.mx:598`-`602`; column change ->
+  padding spaces or backspaces; any byte below 32 or equal to 127 ->
+  substituted with `?`, `kmain.mx:617`-`618`) and the scene-independence
+  finding above, all cited. Doc-only change (`docs/architecture.md`), no
+  kernel/build.py logic touched — every function named was read, not edited.
+  Verified every new `file:line` citation by reading the exact lines against
+  current source line-by-line (not range-checked only; caught and fixed one
+  of my own draft citations this way — `feed()`'s closing brace is
+  `kmain.mx:835`, not `:836`, a blank line, before committing) and re-ran a
+  throwaway link-resolution check over `README.md` + all of `docs/*.md` +
+  `ROADMAP.md`/`ARCHITECTURE.md`/`BLOCKERS.md`/`CHANGELOG.md`/`DECISIONS.md`:
+  0 broken relative links (this pass added none). Also noticed in passing,
+  but did not act on since it's a separate, smaller issue: `BLOCKERS.md`'s
+  "Compiler checked" line cites an absolute local path
+  (`` `C:\Claude code free\Mort` ``) specific to the file's original human
+  author's own machine, rather than the reproducible pinned-commit citation
+  `ROADMAP.md:135` already uses for the identical fact (`build.py`'s
+  `MORT_COMMIT`, `build.py:36`) — left as a follow-up below rather than
+  risking two unrelated edits in one commit.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [x] The underlying code question left open from 2026-11-10/2026-12-16 is
+  still open: is `restore_desktop()` (`ui/borehole.mx:1836`-`1843`) an
+  intended serial-console hook that never got wired in, or dead code? Not
+  re-investigated this pass; carried forward unchanged. (Worth noting: this
+  pass established that COM1 output already reaches the shell seamlessly
+  through `put_cell_at`/`serial_mirror` with no scene gate at all, regardless
+  of what `restore_desktop()` does or doesn't do — so whatever gap
+  `restore_desktop()` was meant to fill, it is not shell-output mirroring,
+  which was never missing.) Resolved 2026-12-23: it is confirmed dead,
+  superseded code, not an unwired hook. `restore_desktop()`'s own comment
+  (`ui/borehole.mx:1834`-`1835`) says it exists for "a caller outside the
+  keyboard path (the serial console)" to put the shell up at once, no
+  reveal. Grepped for what actually brings the shell up for serial input:
+  `serial_service()` (`kmain.mx:714`-`742`), the idle-loop function that
+  runs waiting COM1 input through the shell from whatever scene is on
+  screen, matches that description exactly — but at its one scene-switch
+  site (`kmain.mx:729`) it calls `ui_show_scene(SC_SHELL, false)`, not
+  `restore_desktop()`. `ui_show_scene` (`ui/borehole.mx:1802`-`1811`) is
+  the same function Lock and Sleep use to return; it composes the shell
+  and then runs the normal animated reveal (`ui_reveal` at
+  `ui/borehole.mx:1810`), so serial-triggered scene switches already pay
+  the reveal-wipe cost `restore_desktop()`'s comment says to skip.
+  Re-grepped `restore_desktop` across every `*.mx` file (confirmed still
+  exactly one match, its own `fn` line) to rule out a second, newer call
+  site before writing this up. Doc-only change: added a paragraph to
+  `docs/architecture.md` right after the existing `restore_desktop()`
+  sentence, naming `serial_service()`/`ui_show_scene()` as the actual
+  mechanism and citing all four ranges above; no kernel logic touched or
+  proposed, since the finding is "already superseded," not "needs
+  wiring up." Verified every new `file:line` citation by reading the
+  exact lines against current source (not range-checked only) and
+  re-ran a throwaway link-resolution check over `README.md` + all of
+  `docs/*.md` + `ROADMAP.md`/`ARCHITECTURE.md`/`BLOCKERS.md`/
+  `CHANGELOG.md`/`DECISIONS.md`: 0 broken relative links (this pass
+  added none).
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.
+- [x] `BLOCKERS.md`'s "Compiler checked" line (just above the Language gaps
+  table) cites `` `C:\Claude code free\Mort` `` — an absolute path on the
+  file's original author's own machine, meaningless to any other reader and
+  unverifiable from this repo. `ROADMAP.md:135` already states the identical
+  fact (the Mort compiler commit this repo's language-gap claims were
+  checked against) in a reproducible form: the pinned
+  [Mort compiler](https://github.com/0xmortuex/Mort) repo at the commit
+  `build.py`'s `MORT_COMMIT` constant names (`build.py:36`), currently
+  `69c7052`. A future pass could reword `BLOCKERS.md`'s line to match — small
+  enough to do alongside its own next content change, or standalone. Found
+  2026-12-21 while looking for fresh doc gaps. Done 2026-12-22: reworded
+  `BLOCKERS.md:32` to the same reproducible form `ROADMAP.md:135` already
+  uses — "the pinned [Mort compiler](https://github.com/0xmortuex/Mort) repo
+  at the commit `build.py`'s `MORT_COMMIT` names (`build.py:36`), currently
+  `69c7052`" — in place of the stale local path. Verified `build.py:36` is
+  still `MORT_COMMIT = "69c7052bf6aa2b35b7eaac4eaca46e59eb8e9ae8"` (matches
+  the `69c7052` short form both files already quote) and grepped the repo's
+  `*.md` files for the old path string to confirm no other copy remains.
+  Comment/doc-only change (`BLOCKERS.md`), no kernel/build.py logic touched.

@@ -32,14 +32,31 @@ count and `file:line` citation below this note is untouched and should be read a
   line editor with permission checks (seen in a CI transcript: `ed /denied.txt` →
   `permission denied: /denied.txt`), which also bears on the feature matrix's "Editor: Missing"
   row, and `ps`/`kill` now exist as real `/bin` programs rather than being unimplemented.
+- **Processes and threads** (feature row "Processes and threads", recorded as "Missing | Read: no
+  task structures. One synchronous program. Measured: `ps` gives `unknown command`"): both halves
+  are now stale. A fixed 8-record process table exists (`g_proc`, `kmain.mx:46`) holding pid 1
+  (the kernel, `proc_init`, `kmain.mx:2257`-`2262`) plus the one running program and up to 7
+  exited records (`proc_start`, `kmain.mx:2265`-`2297`; `proc_finish`, `kmain.mx:2312`-`2317`),
+  read by `ps` over syscall 14 (`sys_procnext`, `kmain.mx:2545`-`2561`) and ended by `kill` over
+  syscall 15 (`sys_kill`, `kmain.mx:2563`-`2569`) — and `ps` is the same real `/bin` program the
+  bullet above already covers, not an `unknown command`. Still no scheduler, preemption, or more
+  than one program alive at a time; see `BLOCKERS.md`'s "Process model" section and
+  `docs/programs.md`'s "Processes: what actually exists" section for the exact boundary, and
+  `ARCHITECTURE.md:109` for the one-line summary.
 - **Docs** (criterion f, recorded as "1 of 3"): `CONTRIBUTING.md` and `CHANGELOG.md` both now
   exist at the repo root, resolving ranked gap 6.
 - **CI** (criterion e, recorded as "the repo has no `.github/`"): `.github/workflows/ci.yml`
   now exists and runs the full boot-test suite on push/PR/dispatch on `ubuntu-latest` and
-  `windows-latest`, resolving ranked gap 3 — but it is not yet green on every target: the
-  latest run on `main` (run #31, commit `9128143`) passed every step on `ubuntu-latest` and
-  failed at "Filesystem test (`test_fs.py`)" on `windows-latest`
-  (https://github.com/0xmortuex/MortOS/actions/runs/44917058359).
+  `windows-latest`, resolving ranked gap 3. Status: deferred to `BACKLOG.md`'s own CI-status
+  thread (search that file for "CI-status thread") rather than named here, since the run number
+  this bullet previously cited (run #31, 2026-11-21) went stale twice over as later runs changed
+  the status without this bullet being updated. As of the thread's latest entry
+  (`BACKLOG.md:3791`-`3838`, 2026-12-14): green on both platforms again, after an upstream
+  QEMU-on-Windows regression (Chocolatey builds `v2026.12.1` through `.5`) that the thread traced
+  and confirmed fixed by `v2026.12.11` (run #50, 2026-12-13,
+  https://github.com/0xmortuex/MortOS/actions/runs/49124170331). The thread also opens with the
+  original run #31 finding this bullet used to carry, at `BACKLOG.md` around 2026-11-21. Re-check
+  the line numbers above against current `BACKLOG.md` if they've drifted.
 - **The GUI this audit measured is gone**: `draw_tab` and `launcher_on_key`, which the "Test
   harness results" section below blames for `test_gfx.py`'s four failures, no longer exist
   anywhere in source (grepped, zero hits) — the Borehole interface (`ui/borehole.mx`) replaced
@@ -115,7 +132,7 @@ Tested by compiling snippets with `mortc.compile_to_c(..., freestanding=True)`.
 
 | Gap | Measured result | What it blocks | Workaround today |
 |---|---|---|---|
-| `asm()` operand binding, outputs and clobbers | `asm("...", x)`: `expected ')', got ','`. Colon constraints: `expected ')', got ':'`. Grammar takes one string (`parser.py:449-455`) | CR3/CR0 access, context switch, register-based syscalls, `ltr`, `rdtsc` | Move values through a fixed address: `asm("movl 0x9F0020, %eax; movl %eax, %cr3")` compiles, but the `%eax` clobber is undeclared, so it needs an isolated function like `exec_enter` |
+| `asm()` operand binding, outputs and clobbers | `asm("...", x)`: `expected ')', got ','`. Colon constraints: `expected ')', got ':'`. Grammar takes one string (the pinned [Mort compiler](https://github.com/0xmortuex/Mort) repo's `mort/parser.py:449-455`, at the commit `build.py`'s `MORT_COMMIT` pins — verified at `69c7052`) | CR3/CR0 access, context switch, register-based syscalls, `ltr`, `rdtsc` | Move values through a fixed address: `asm("movl 0x9F0020, %eax; movl %eax, %cr3")` compiles, but the `%eax` clobber is undeclared, so it needs an isolated function like `exec_enter` |
 | Naked or interrupt functions | `@interrupt` and `naked fn` rejected | Moving ISR stubs and `iret` paths out of `idt.s`; context-switch entry; ring 3 entry | Keep the stubs in assembly |
 | `volatile` access | `volatile` and `read_volatile` rejected. `*(addr as *u32)` emits a plain C dereference (`build/hello.c`). The only `volatile` in `build/kmain.c` is on inline asm | Reliable MMIO, DMA and ISR-shared state; scheduler run queues | Works at `-O2` today, with no guarantee (ordinary memory access around `asm`) |
 | Packed layout, alignment, sections | `@packed`, `@align(4096)`, `@section` rejected | Declaring GDT, IDT, TSS, page tables and packet headers as types | Raw offsets (the kernel's current idiom; it declares no structs) and allocation at aligned physical addresses |
@@ -218,12 +235,15 @@ Highest impact first, in dependency order. Sizes are rough estimates in hours.
 ### 8. Fix known memory-safety bugs
 
 - **Missing:** bounds checks on paths and prompts. Reachable overflows are documented in
-  `fs_parent_of`, `path_of`, `draw_prompt`, `read_line` and `sudo` (`BACKLOG.md:1043,930,980,881,1292`).
+  `fs_parent_of`, `path_of`, `draw_prompt`, `read_line` and `sudo` (`BACKLOG.md:1086,969,1021,917,1339`
+  as of 2026-12-07 — these five `BACKLOG.md` line numbers and the `kmain.mx` lines below drift as
+  both files grow; re-check them with the backlog items' own prose, which names each function, if
+  they look wrong again).
 - **Also seen in this audit:** `ls` prints `ui0` instead of `uid  0` for 4-digit sizes (screendump),
   and `cat` of a binary spills across the screen.
 - **Why:** with no memory protection, any overflow corrupts the kernel.
 - **Size:** 3-5 h. **Depends on:** 2 to guard against regressions.
-- **Files:** `kmain.mx:709,1425,1448,1810,2435`.
+- **Files:** `kmain.mx:939,1682,1705,2196,3255`.
 
 ### 9. Run commands outside the keyboard ISR
 

@@ -188,6 +188,35 @@ overflow that already happened reading it in. As with `path_of` and
 layout — not pinned down here, just the two overflows and their one-line
 repros.
 
+This `fs_parent_of` overflow is reachable from the shell but not from a compiled program's file
+syscalls, and that split is deliberate rather than luck: `path_check` (`kmain.mx:2414`-`2435`)
+rejects any path over 63 characters total, or with a component over 23, with `-ENAMETOOLONG`
+*before* the syscall handler it guards ever calls `fs_resolve` or `fs_parent_of` — its own header
+comment names the exact buffers it was sized against (`kmain.mx:2412`-`2413`: "Bounds match the
+kernel's fixed path buffers (fs_parent_of: 64 and 24 bytes)"). All four path-taking syscalls run it
+first (`sys_stat`/`sys_readdir`/`sys_fread`/`sys_fwrite`, `kmain.mx:2468`/`2478`/`2497`/`2509`), so
+`sys_fwrite`'s own `fs_parent_of` call for a new file (`kmain.mx:2516`) can never receive an
+over-length path. `fs_parent_of`'s other two call sites have no such guard: the shell's `mkdir` and
+`write` commands call `fs_mkdir`/`fs_parent_of` directly (`kmain.mx:1879`, `kmain.mx:3118`) with no
+`path_check` anywhere on that path — which is exactly why typing a long `mkdir`/`write` argument at
+the prompt triggers the overflow above while the same path handed to the `write file` syscall
+(documented in [`docs/programs.md`](programs.md#the-syscall-abi)) is rejected cleanly instead.
+
+`path_check` runs `user_str_ok` (`kmain.mx:2394`-`2410`) first, as a gate: the path pointer must
+name a NUL-terminated string inside one of the two memory ranges a syscall pointer is ever allowed
+to point into (`kmain.mx:2396`-`2399`) before `path_check`'s own 63/23-character walk even starts.
+`user_str_ok` has its own bound on how far it scans for that NUL — not unbounded, and not the same
+63 characters: it stops at the end of whichever range `p` falls in, `0x00A20000` for a pointer in
+the 128 KiB program image/bss/stack range (`kmain.mx:2396`-`2397`) or `0x009F0800` for one in the
+1,792-byte line-buffer/argv range (`kmain.mx:2398`), both named in
+[`docs/programs.md`](programs.md#the-syscall-abi)'s pointer-bounds table. Both figures are larger
+than `path_check`'s 63-character limit, so `user_str_ok`'s bound never becomes the binding one for
+a path that passes: the longest string it will ever hand to `path_check`'s own walk already fails
+that walk's 63-character check first. The only effect of `user_str_ok`'s larger bound is on a
+pointer into the 128 KiB range whose buffer is never NUL-terminated at all — `user_str_ok` scans up
+to the full 131,072 bytes to that range's end before giving up and returning `-EFAULT` (14), a
+bounded but comparatively long scan rather than a second, smaller `ENAMETOOLONG` cutoff.
+
 Everything below was designed against the *actual* Mort compiler
 (`typechecker.py`, `codegen.py` in the separate [Mort](https://github.com/0xmortuex/Mort)
 repo this kernel is written in) and the actual kernel (`kmain.mx`, at the

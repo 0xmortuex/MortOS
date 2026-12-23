@@ -442,7 +442,7 @@ fn draw_glyph(ch: u8, px: u32, py: u32, fg: u32, bg: u32) {
     }
 }
 
-// Draw a NUL-terminated string at absolute pixel coords (for desktop chrome).
+// Draw a NUL-terminated string at absolute pixel coords. Unused: its only callers were the pre-Borehole desktop chrome (window titles, top bar), deleted in the GUI rewrite; ui/borehole.mx calls draw_glyph directly instead.
 fn draw_text_abs(s: *u8, px: u32, py: u32, fg: u32, bg: u32) {
     let i: u32 = 0;
     while true {

@@ -6,7 +6,8 @@ scan + the legacy PC speaker), `net/hci_usb.mx` (a UHCI USB 1.1
 host-controller driver), and `net/audio.mx` (an Intel AC'97 audio driver).
 They live under `net/` only because `build.py`'s glue loop compiles every
 `net/*.mx` file into the same translation unit as `kmain.mx`
-(`build.py:113`-`121`); none of
+(`build.py:143`-`157`, matching the citation already used for the same fact
+in `docs/architecture.md` and `ARCHITECTURE.md`); none of
 the three touch mortnet. `docs/networking.md` covers the actual TCP/IP
 stack.
 
@@ -62,7 +63,7 @@ which calls `rtl_init` itself (see `docs/networking.md`).
 ## USB: UHCI host controller (`net/hci_usb.mx`)
 
 Boot-time only: `usb_boot_init()` runs once from `kmain()`
-(`kmain.mx:3620`), after the filesystem/account/shell setup but *before*
+(`kmain.mx:3795`), after the filesystem/account/shell setup but *before*
 `init_pit()` and `asm("sti")` — so the whole USB sequence below runs with
 interrupts off, purely by polling. The register-write comment at
 `net/hci_usb.mx:205` says so directly: `outw(g_usb_io + 0x04, 0); //
@@ -141,4 +142,15 @@ runs when the Machine stratum's "Initialize AC97" row is used.
 The readings and actions are listed in [`docs/settings.md`](settings.md). Volume
 cycles in steps of 25 (`(g_audio_volume + 25) % 125`, passed into
 `ac97_set_volume`, whose own `> 100` clamp folds the one case that would land on
-120 down to 100 before it's stored, so the value cycles through 0/25/50/75/100).
+120 down to 100 before it's stored, so the value cycles through 0/25/50/75/100)
+— but that describes only the steady state, not what a freshly booted OS
+actually shows. `g_audio_volume` defaults to `70` (`net/audio.mx:5`), which
+isn't on that 25-step grid, and nothing rounds it onto the grid before the
+cycling starts: the Machine stratum's "Raise audio volume" row reads `70` the
+moment the kernel boots, straight from `g_audio_volume`
+(`ui_machine_value`, `ui/borehole.mx:1430`-`1433`), and the *first* press
+computes `(70 + 25) % 125 = 95` and stores it unclamped — a value the row
+never shows again. Only the second press lands on `120`, gets folded to
+`100` by `ac97_set_volume`'s clamp, and locks onto the grid from there.
+Walking the recurrence confirms the full one-time sequence before it
+repeats: `70 -> 95 -> 100 -> 0 -> 25 -> 50 -> 75 -> 100 -> 0 -> 25 -> ...`.
