@@ -4208,7 +4208,7 @@ behavior, add a backlog item describing it and stop.
   risking two unrelated edits in one commit.
 
 ### Follow-ups found but not actioned (new, for a future pass)
-- [ ] The underlying code question left open from 2026-11-10/2026-12-16 is
+- [x] The underlying code question left open from 2026-11-10/2026-12-16 is
   still open: is `restore_desktop()` (`ui/borehole.mx:1836`-`1843`) an
   intended serial-console hook that never got wired in, or dead code? Not
   re-investigated this pass; carried forward unchanged. (Worth noting: this
@@ -4216,7 +4216,33 @@ behavior, add a backlog item describing it and stop.
   through `put_cell_at`/`serial_mirror` with no scene gate at all, regardless
   of what `restore_desktop()` does or doesn't do — so whatever gap
   `restore_desktop()` was meant to fill, it is not shell-output mirroring,
-  which was never missing.)
+  which was never missing.) Resolved 2026-12-23: it is confirmed dead,
+  superseded code, not an unwired hook. `restore_desktop()`'s own comment
+  (`ui/borehole.mx:1834`-`1835`) says it exists for "a caller outside the
+  keyboard path (the serial console)" to put the shell up at once, no
+  reveal. Grepped for what actually brings the shell up for serial input:
+  `serial_service()` (`kmain.mx:714`-`742`), the idle-loop function that
+  runs waiting COM1 input through the shell from whatever scene is on
+  screen, matches that description exactly — but at its one scene-switch
+  site (`kmain.mx:729`) it calls `ui_show_scene(SC_SHELL, false)`, not
+  `restore_desktop()`. `ui_show_scene` (`ui/borehole.mx:1802`-`1811`) is
+  the same function Lock and Sleep use to return; it composes the shell
+  and then runs the normal animated reveal (`ui_reveal` at
+  `ui/borehole.mx:1810`), so serial-triggered scene switches already pay
+  the reveal-wipe cost `restore_desktop()`'s comment says to skip.
+  Re-grepped `restore_desktop` across every `*.mx` file (confirmed still
+  exactly one match, its own `fn` line) to rule out a second, newer call
+  site before writing this up. Doc-only change: added a paragraph to
+  `docs/architecture.md` right after the existing `restore_desktop()`
+  sentence, naming `serial_service()`/`ui_show_scene()` as the actual
+  mechanism and citing all four ranges above; no kernel logic touched or
+  proposed, since the finding is "already superseded," not "needs
+  wiring up." Verified every new `file:line` citation by reading the
+  exact lines against current source (not range-checked only) and
+  re-ran a throwaway link-resolution check over `README.md` + all of
+  `docs/*.md` + `ROADMAP.md`/`ARCHITECTURE.md`/`BLOCKERS.md`/
+  `CHANGELOG.md`/`DECISIONS.md`: 0 broken relative links (this pass
+  added none).
 - [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
   since 2026-12-08, still has not recurred in any run since — unchanged
   this pass, carried forward unchanged as the one open monitoring item.

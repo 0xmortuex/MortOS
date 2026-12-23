@@ -354,9 +354,20 @@ that always jumps straight to the shell gallery, no reveal — its own
 comment says it's "for a caller outside the keyboard path (the serial
 console)", but nothing in `kmain.mx`, `ui/borehole.mx` or any `net/*.mx`
 file calls it (confirmed by grep across the whole `.mx` tree): it is not
-what Lock or Sleep use to return, and currently has no caller at all. See
-`BACKLOG.md`'s "Code follow-ups" for the open question of whether it's a
-planned serial-console hook that hasn't landed yet.
+what Lock or Sleep use to return, and currently has no caller at all.
+This is confirmed dead, superseded code, not an unwired hook: the one
+call site that matches its own stated purpose exists and uses a
+different function. `serial_service()` (`kmain.mx:714`-`742`), the idle-
+loop function that brings waiting COM1 input to the shell from whatever
+scene is on screen, does exactly what `restore_desktop()`'s comment
+describes — forcing the shell up for a caller outside the keyboard path —
+but does it by calling `ui_show_scene(SC_SHELL, false)` (`kmain.mx:729`)
+instead, the same function Lock and Sleep use to return. `ui_show_scene`
+(`ui/borehole.mx:1802`-`1811`) composes the shell and then runs the
+normal animated reveal (`ui_reveal`, called at `ui/borehole.mx:1810`),
+so a command typed over serial while another scene is showing still
+briefly plays the reveal wipe before the shell appears — `restore_desktop()`'s
+reveal-free jump was never used for this or anything else.
 
 ## Programs and syscalls
 
