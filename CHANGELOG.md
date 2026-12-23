@@ -9,6 +9,11 @@ had no releases, so it is listed by date.
 
 ### Added
 
+- 11 new syscalls (5 to 15, for 15 in total): write bytes, exit status, argc and argv, file `stat`,
+  `readdir`, read and write, getpid, process list and `kill`. Failures return `-errno`. See
+  [`docs/programs.md`](docs/programs.md#the-syscall-abi).
+- New userland programs `ls`, `cat`, `echo`, `ps`, `kill` and `ed` (a small line editor), and
+  `programs/lib/ulib.mx`, a userland library shared by every program.
 - COM1 serial console: a 16550 UART driver at 115200 8N1 that mirrors console output and accepts
   shell input, a `serial` command reporting lost-byte counters, and `test_serial.py`.
 - `build.py boot` boots headless with the shell on your terminal, on Linux and Windows.
