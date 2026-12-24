@@ -255,7 +255,7 @@ Write `mort.iso` byte-for-byte to a USB stick (e.g. Rufus in "DD image" mode) an
 
 - [x] Everything above (the Borehole interface, ATA driver, MortFS, `exec`-ing real programs)
 - [ ] Space reclamation for `rm` (the fixed-extent bump allocator never reclaims, in v1 or v2; re-mkfs to compact)
-- [ ] More syscalls (file I/O from programs, spawn) and a richer program ABI
+- [ ] Spawn: a program still runs alone, launched from the shell (`exec_file`, called only from `kmain.mx:2825`/`3173`, never from `on_syscall`) — exactly one process record is ever "running" at a time (`g_proc_cur`, `kmain.mx:47`; `proc_start`, `kmain.mx:2265`-`2297`), so a running program cannot start another. File I/O, argv, exit status, and a process list/`kill` already shipped as syscalls 6-15 (`on_syscall`, `kmain.mx:2574`-`2633`) — see [`docs/programs.md`](docs/programs.md#the-syscall-abi)
 - [ ] A mouse (PS/2 IRQ12) for the Borehole interface
 
 ## Related

@@ -4265,3 +4265,52 @@ behavior, add a backlog item describing it and stop.
   the `69c7052` short form both files already quote) and grepped the repo's
   `*.md` files for the old path string to confirm no other copy remains.
   Comment/doc-only change (`BLOCKERS.md`), no kernel/build.py logic touched.
+
+## Doc quality (found 2026-12-24, done same day)
+- [x] README's own "Roadmap" section (not the root `ROADMAP.md` audit file)
+  still read "More syscalls (file I/O from programs, spawn) and a richer
+  program ABI" as an unstarted wishlist item, but two of its three parts
+  have already shipped: `on_syscall` (`kmain.mx:2574`-`2633`) now dispatches
+  15 syscalls, not 4, and file I/O (`sys_stat`/`sys_readdir`/`sys_fread`/
+  `sys_fwrite`, numbers 9-12), `argc`/`argv` (7-8), `exit` (6), a process
+  list and `kill` (14-15) are all live and already documented in full in
+  `docs/programs.md`'s syscall table. Found 2026-12-24: every unchecked
+  item above was still an explicitly out-of-scope code/build.py/QEMU-test
+  change or one of the two standing monitoring follow-ups (re-read the
+  whole file to confirm, matching every prior daily pass's finding), so
+  this pass re-read `git log --oneline -30 -- kmain.mx net/ programs/
+  ui/` for source commits a docs pass might not have caught up with yet
+  and found three real ones since the last time this bullet was touched
+  (`ffaca90` "syscalls for argv, exit status, files, processes and kill",
+  `91b1b30` "add ls, cat, echo, ps and kill as separate executables",
+  `8a8b1b4` "document the syscall ABI and add the Mort userland library")
+  — `docs/programs.md` was already updated in that same commit, but
+  README's older, separate Roadmap bullet was never revisited against it.
+  Confirmed by direct read that only the third part, spawn, is still
+  missing: grepped `spawn` across `kmain.mx`/`net/*.mx`/`programs/**/*.mx`
+  (zero hits), then traced why — `exec_file` has exactly two call sites,
+  both in the shell's own command dispatch (`kmain.mx:2825`, `kmain.mx:3173`),
+  never from `on_syscall`, and the process table is built so that only one
+  record is ever `running`: `g_proc_cur` (`kmain.mx:47`) is the slot of the
+  one running program (0 means none), and `proc_start` (`kmain.mx:2265`-
+  `2297`) always assigns the slot it just marked running into `g_proc_cur`
+  at its last line. So a running program has no way to launch a second one.
+  Done 2026-12-24: rewrote the bullet to state plainly what shipped (with
+  the real syscall numbers and a link to `docs/programs.md`'s already-
+  accurate syscall table) and to keep only the genuine remaining gap,
+  spawn, cited to the exact functions and lines that make it still
+  impossible. Doc-only change (`README.md`), no kernel/build.py logic
+  touched — every function named was read, not edited. Verified every new
+  `kmain.mx:` citation by reading the exact lines against current source
+  (not range-checked only) and re-ran the repo-wide citation-range check
+  across `README.md` + all of `docs/*.md` + `ROADMAP.md`/`ARCHITECTURE.md`/
+  `BLOCKERS.md`/`CHANGELOG.md`/`DECISIONS.md`: 741 `file.mx:line`/
+  `file.s:line`/`file.py:line` citations, 0 out of range. A second check
+  resolved all 93 relative markdown links: 0 newly broken, reproducing the
+  same already-known double-hyphen em-dash anchor (`docs/testing.md`'s
+  `test_exec.py` heading) noted in past entries and no other breakage.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.
