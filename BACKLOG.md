@@ -4314,3 +4314,87 @@ behavior, add a backlog item describing it and stop.
 - [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
   since 2026-12-08, still has not recurred in any run since — unchanged
   this pass, carried forward unchanged as the one open monitoring item.
+
+## Doc quality (found 2026-12-25, done same day)
+- [x] `docs/programs.md`'s `ed` section already documented *that* `w`'s
+  first chunk uses `FW_REPLACE` and the rest `FW_APPEND`, but not what
+  happens if the save fails partway through — and the answer is a real
+  data-loss path, not just an unflagged corner case. Found 2026-12-25:
+  every unchecked item above was still an explicitly out-of-scope code/
+  build.py/QEMU-test change or the one standing monitoring follow-up
+  (re-read the whole file to confirm, matching every prior daily pass's
+  finding), so this pass ran the usual `fn`-name-vs-every-doc sweep across
+  `kmain.mx`+`net/*.mx`+`ui/borehole.mx`+`programs/**/*.mx` (463 functions
+  checked) and, among the usual small-accessor/internal-helper false
+  positives (most of `ui/borehole.mx`'s undocumented names are Objects-app
+  drawing internals already covered at the conceptual level by
+  `docs/borehole-concept.md`, not per-function), found one worth reading
+  in full: `fs_append_bytes` (`kmain.mx:2059`-`2096`), a second, separate
+  append primitive from `fs_append_line` (the shell `write` command's own
+  function, already documented in `docs/fs-design.md`) — grepped its one
+  caller, `sys_fwrite` (`kmain.mx:2508`-`2543`), the `write file` syscall
+  behind `ed`'s `w`. Traced `FW_REPLACE`'s exact sequence: `sys_fwrite`
+  sets the entry's size to 0 and calls `fs_sync()` (`kmain.mx:2532`-
+  `2539`) to commit that truncation to disk *before* any new byte is
+  written, with an "undo" (`kmain.mx:2536`) that only fires if that very
+  sync fails — once it succeeds, the truncation is already on disk. The
+  new content is then written by `fs_append_bytes`, which has its own,
+  separate `fs_sync()` and "undo" (`kmain.mx:2092`-`2095`), but that undo
+  only restores the size field to what it was when `fs_append_bytes`
+  started, which for a replace is already 0. So a disk failure on any
+  sector write (`kmain.mx:2069`/`2086`) or that second sync returns `EIO`
+  to `ed`'s `save()` (`programs/ed.mx:111`-`114`, `:129`-`132`), which
+  prints the error and stops — but the file is already empty on disk, not
+  restored to what `w` was asked to save over. Confirmed `ed` really does
+  reach this: `save()` (`programs/ed.mx:100`-`137`) sets `flags = FW_REPLACE`
+  (`programs/ed.mx:103`) for its first `fs_write` call and switches to
+  `FW_APPEND` only after that call returns (`programs/ed.mx:116`), so the
+  first chunk of every `w` is a replace, every time, including on files
+  that already have content. Also checked the `FW_APPEND` chunks: since
+  `FW_APPEND` never zeroes the size first, a disk failure there only loses
+  the lines written in that chunk, not the file's prior contents — the
+  data-loss risk is specific to the first, `FW_REPLACE`, chunk. Done
+  2026-12-25: added a paragraph to `docs/programs.md` right after the
+  existing `w`-chunking paragraph it extends, with all citations above,
+  and linked it to a new follow-up below for a human to decide whether `w`
+  should hold the truncation until the replacement content is confirmed
+  written (e.g. only truncate after the first chunk's data write succeeds,
+  or buffer-then-swap) — a `kmain.mx` behavior change, out of scope for
+  the docs-only agent, and one that needs a QEMU boot test (ideally with
+  `test_fs.py`'s existing blkdebug fault injection, `docs/testing.md:47`,
+  aimed at `ed`'s save path specifically) to verify any fix doesn't change
+  `w`'s behavior on a successful save. Doc-only change
+  (`docs/programs.md`), no kernel/build.py logic touched — `sys_fwrite`,
+  `fs_append_bytes`, and `ed.mx`'s `save()` were read, not edited.
+  Verified every new citation by reading the exact lines against current
+  source (not range-checked only — caught `kmain.mx:2092`-`2095` needing a
+  direct line-by-line read since the enclosing `fs_sync()` block's first
+  line and the file's own re-synced size-assignment line look alike) and
+  ran the repo-wide citation-range check across `README.md` + all of
+  `docs/*.md` + `ROADMAP.md`/`ARCHITECTURE.md`/`BLOCKERS.md`/
+  `CHANGELOG.md`/`DECISIONS.md`: 17 files, 0 out of range. A second check
+  resolved all 89 relative markdown links across `README.md` + all of
+  `docs/*.md`: 0 broken, including the new `../BACKLOG.md` link this pass
+  added.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] `sys_fwrite`'s `FW_REPLACE` path (`kmain.mx:2508`-`2543`) truncates
+  a file to 0 bytes and commits that to disk via its own `fs_sync()`
+  (`kmain.mx:2532`-`2539`) before writing any replacement content via
+  `fs_append_bytes` (`kmain.mx:2059`-`2096`) — so a disk I/O failure during
+  the write half (reachable from `ed`'s `w`, `programs/ed.mx:100`-`137`)
+  leaves the file permanently empty instead of restoring its prior
+  contents, because `fs_append_bytes`'s own "undo" only restores the size
+  field to what it already was (0) when it started, not to the file's
+  pre-save size. A human could make the truncation conditional on the new
+  content landing first — e.g. write the replacement bytes to the file's
+  existing extent first and only zero any leftover tail, or hold the old
+  size in a spare field until the write succeeds — but it's a `kmain.mx`
+  behavior change needing a QEMU boot test (ideally exercising
+  `test_fs.py`'s existing blkdebug fault injection, `docs/testing.md:47`,
+  against `ed`'s save path specifically) to confirm a fix doesn't change
+  `w`'s behavior on a successful save. Found and documented (the risk, not
+  a fix) 2026-12-25 in `docs/programs.md`'s `ed` section.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.

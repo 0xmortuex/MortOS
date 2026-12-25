@@ -284,6 +284,23 @@ the command is a no-op (`i`'s own check at `programs/ed.mx:220`-`222`; `c`/`d` s
 last. There is no line-range command, no search/replace, no undo, and no multi-file editing —
 `w` and `q`/`q!` are the only way in or out.
 
+That first `FW_REPLACE` chunk is not undone if the save fails partway through. In the kernel,
+`sys_fwrite` (`kmain.mx:2508`-`2543`) handles `FW_REPLACE` by setting the entry's size to 0 and
+calling `fs_sync()` (`kmain.mx:2532`-`2539`) *before* writing any new bytes; only if that sync
+itself fails does it restore the old size (`kmain.mx:2536`, "undo: the old contents are still
+there"). Once that sync succeeds, the truncation is already committed to disk, and the new
+content is written separately by `fs_append_bytes` (`kmain.mx:2059`-`2096`), which has its own,
+later `fs_sync()` and its own "undo" — but that undo only restores the in-memory size field to
+what it was at the *start of `fs_append_bytes`*, which for a `w` save is already 0. So a disk
+failure on any sector write inside `fs_append_bytes` (`kmain.mx:2069`/`2086`) or on its own sync
+(`kmain.mx:2092`-`2095`) makes `sys_fwrite` return `EIO` to `ed`'s `save()`
+(`programs/ed.mx:111`-`114`, `:129`-`132`), which prints the error and stops — but the file is
+already empty on disk, not restored to what `w` was asked to save over. A disk error partway
+through any other `w` chunk (the `FW_APPEND` ones) only loses the lines written so far in that
+chunk, since `FW_APPEND` never truncates first. Not reproducible without a faulty disk, so left
+undemonstrated — flagged in [`BACKLOG.md`](../BACKLOG.md) for a human to decide whether `w`
+should hold the truncation until the new content is confirmed written.
+
 ## Writing a new one
 
 Drop a `.mx` file with `fn main() -> int` in `programs/`. Call the library directly; do not
