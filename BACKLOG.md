@@ -4398,3 +4398,71 @@ behavior, add a backlog item describing it and stop.
 - [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
   since 2026-12-08, still has not recurred in any run since — unchanged
   this pass, carried forward unchanged as the one open monitoring item.
+
+## Doc quality (found 2026-12-26, done same day)
+- [x] `docs/shell.md`'s "Line editing" section opens by calling `key_event`
+  "the input handler behind both the keyboard IRQ and the serial console"
+  and then describes Up/Down command-history recall right after — easy to
+  read as meaning history recall works the same way from either input
+  path. It doesn't. Found 2026-12-26: this session's prior turn had
+  already recovered and pushed a leftover unpushed commit from 2026-12-25
+  (the `ed`/`FW_REPLACE` data-loss doc), so this pass started fresh — the
+  usual re-read of every unchecked `BACKLOG.md` item confirmed each is
+  still either an explicitly out-of-scope code/build.py/QEMU-test change
+  or the one standing `test_gfx.py` monitoring follow-up, so this pass ran
+  the usual `fn`-name-vs-every-doc sweep across `kmain.mx`+`net/*.mx`+
+  `ui/borehole.mx`+`programs/**/*.mx` (430 functions checked). Past the
+  usual `ui_*` Borehole-drawing-internal and small-accessor false
+  positives, `serial_decode`/`serial_read_key`/`serial_pump`/`serial_pop`
+  stood out as real COM1-input functions mentioned only once in passing
+  in `docs/architecture.md` (the lock/sleep/terminate input-refusal
+  paragraph) despite being the whole byte-to-key path for the serial
+  console. Read `serial_decode` in full (`kmain.mx:628`-`663`) against
+  `key_event`'s Up/Down dispatch (`kmain.mx:3692`-`3709`) and found a real
+  gap, not a drift: `key_event` only calls `history_up`/`history_down`
+  after seeing the raw byte `224` (`0xE0`, the PS/2 extended-scancode
+  prefix) set `g_ext`, but `serial_decode`'s own bounded return set — `0`,
+  `14`, `28`, or `2`-`57`/`258`-`313` (verified by reading every `return`
+  statement in the function, `kmain.mx:629`-`662`) — can never produce
+  `224`. Traced why: a real terminal's arrow keys arrive over COM1 as an
+  ANSI escape sequence (`ESC [ A`/`ESC [ B`), and `serial_decode`'s own
+  escape-sequence state machine (`g_ser_esc`, `kmain.mx:629`-`642`)
+  recognizes and fully discards that three-byte sequence — `ESC` itself
+  returns `0` after arming `g_ser_esc = 1` (`kmain.mx:643`-`646`), `[`
+  returns `0` after advancing to `g_ser_esc = 2` (`kmain.mx:631`), and the
+  final letter resets the state and also returns `0`
+  (`kmain.mx:637`-`639`) — so none of the three bytes ever reaches
+  `key_event`, `g_ext` is never set over COM1, and `history_up`/
+  `history_down` are consequently unreachable from any serial connection,
+  regardless of the terminal emulation on the other end. Confirmed this
+  isn't a known/flagged behavior anywhere else: grepped all of
+  `docs/*.md` + `README.md` for `serial_decode`/`g_ser_esc`/`history_up`/
+  `history_down` together and found no existing statement of the
+  asymmetry. Done 2026-12-26: added a grounded paragraph to
+  `docs/shell.md`'s "Line editing" section, right after the existing
+  history-recall paragraph it extends, with every citation above.
+  Doc-only change (`docs/shell.md`), no kernel/build.py logic touched —
+  `serial_decode`, `key_event`, and `serial_read_key` were read, not
+  edited. Verified every new citation by reading the exact cited line(s)
+  against current source, and ran the repo-wide citation-range check
+  (script-based: resolves every `` `file:line` `` citation in `README.md`
+  + all of `docs/*.md` against the cited file's real line count) — 0 out
+  of range — plus the link-resolution check across the same files — 0
+  broken.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The Up/Down-history-over-serial gap documented 2026-12-26 is a
+  genuine, if minor, missing feature, not just a doc gap: a human could
+  make `serial_decode` recognize the two arrow-key CSI final bytes (`A`
+  = `65`, `B` = `66`) in its `g_ser_esc == 2` branch (`kmain.mx:636`-`642`)
+  and return a sentinel the caller maps to the same `g_ext`+`72`/`80`
+  sequence `key_event` already expects from PS/2, rather than always
+  discarding them. Out of scope for the docs-only agent (a `kmain.mx`
+  behavior change) and needs a QEMU boot with a real `-serial stdio`
+  session to confirm Up/Down then recalls history over serial without
+  breaking plain character input or the existing CRLF handling. Found and
+  documented (the gap, not a fix) 2026-12-26 in `docs/shell.md`'s Line
+  editing section.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.

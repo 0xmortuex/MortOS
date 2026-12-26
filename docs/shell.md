@@ -265,6 +265,24 @@ recalled with Up/Down arrows once `key_event` has decoded the `0xE0`
 extended-scancode prefix (`kmain.mx:3697`-`3699`) that PS/2 sends before
 arrow-key scancodes (`kmain.mx:3701`-`3710`).
 
+History recall does not reach the serial console, even though `key_event`
+is the same function either input path calls. `key_event`'s Up/Down branch
+only fires once it has already seen `sc == 224` set `g_ext`
+(`kmain.mx:3697`-`3709`), but `serial_decode` (`kmain.mx:628`-`663`), the
+function that turns each COM1 byte into the value `serial_read_key` feeds
+`key_event`, can never produce `224`: every one of its return statements
+yields `0`, `14`, `28`, or a value in `2`-`57`/`258`-`313`
+(`kmain.mx:643`-`662`). A real serial terminal's arrow keys arrive as an
+ANSI escape sequence (`ESC [ A`/`ESC [ B`), and `serial_decode` recognizes
+and discards it whole rather than converting it: the `ESC` byte sets
+`g_ser_esc = 1` and returns `0` (`kmain.mx:643`-`646`), the `[` advances
+that to `g_ser_esc = 2` and also returns `0` (`kmain.mx:631`), and the
+final letter resets the state and still returns `0`
+(`kmain.mx:637`-`639`) — so none of the three bytes ever reaches
+`key_event`, and `g_ext` never gets set over COM1. Up/Down history recall
+is a PS/2-keyboard-only feature: unreachable from `-serial stdio` or any
+other serial connection, whatever terminal emulation sends the arrows.
+
 On Enter, only a non-empty line gets appended to the ring, via `hist_store`
 (`kmain.mx:987`-`991`) — an empty Enter press is never recorded
 (`kmain.mx:3726`-`3728`). Nothing de-duplicates: entering the same command
