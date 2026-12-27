@@ -247,6 +247,16 @@ practice exactly two, since at most one program is ever alive: the kernel's perm
 7 remaining slots described above, oldest pid overwritten first. Any argument other than exactly
 `-a`, or more than one argument, prints `usage: ps [-a]` and exits 2 (`programs/ps.mx:7`-`11`).
 
+The NAME column is not the path given to `exec` — `proc_start` (`kmain.mx:2265`-`2297`) builds it
+when the record is claimed: it starts copying after the last `/` in the path (`find_last_slash`,
+`kmain.mx:2300`-`2309`), up to 23 characters, and stops early the moment the remaining text from
+that point is exactly `.bin` (an exact string match via `streq`, `kmain.mx:2284`), dropping the
+extension. `exec /bin/ask.bin` therefore shows up in `ps` as `ask`, not `ask.bin` or
+`/bin/ask.bin`; a program whose filename doesn't end in `.bin` keeps its name as typed, directory
+stripped only. The one record never built this way is the kernel's permanent slot 0 (pid 1):
+`proc_init` (`kmain.mx:2257`-`2262`) sets its name directly to the literal string `"kernel"`
+before any program ever runs, so it is never subject to the same stripping.
+
 ## `ed`: the line editor
 
 `ed <file>` (`programs/ed.mx`) holds one file in memory and edits it a line at a time at a `: `

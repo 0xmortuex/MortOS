@@ -4466,3 +4466,61 @@ behavior, add a backlog item describing it and stop.
 - [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
   since 2026-12-08, still has not recurred in any run since — unchanged
   this pass, carried forward unchanged as the one open monitoring item.
+
+## Doc quality (found 2026-12-27, done same day)
+- [x] `docs/programs.md`'s `ps` section (added 2026-09-?? era, most
+  recently touched 2026-10-?? for the STATUS-column note) documented every
+  column `ps` prints except NAME, and silently let a reader assume NAME is
+  just the path passed to `exec`. It isn't. Found 2026-12-27: re-read every
+  still-unchecked `BACKLOG.md` item first — each is still either an
+  explicitly out-of-scope `kmain.mx`/`build.py` behavior change needing a
+  QEMU boot test, or the one standing `test_gfx.py` monitoring follow-up —
+  so this pass ran the usual sweep, this time narrowed to functions in
+  `kmain.mx` that feed data a userland program (`programs/*.mx`) prints
+  verbatim, cross-checked against `docs/programs.md`. `ps.mx:39`
+  (`putln(proc_name(r))`) prints the process record's name field raw, and
+  that field is populated once, at process-start time, by `proc_start`
+  (`kmain.mx:2265`-`2297`) — not copied from the `exec`ed path unmodified.
+  Read `proc_start` in full: it skips past the last `/` in the path
+  (`find_last_slash`, `kmain.mx:2300`-`2309`), copies at most 23 bytes, and
+  breaks out of the copy loop the instant the remaining tail from the
+  current position is exactly `.bin` (`streq`, `kmain.mx:2284`, which only
+  returns true on a full match including both strings' NUL terminators, so
+  this can only fire once, at the real suffix, never on an earlier `.bin`
+  substring). Verified with the actual shipped names: `/bin/ask.bin` ->
+  leaf `ask.bin` -> NAME `ask`; a hypothetical name with no `.bin` suffix
+  keeps it, directory stripped only. Also checked the one record never
+  built via `proc_start`: slot 0, pid 1, set directly by `proc_init`
+  (`kmain.mx:2257`-`2262`) to the literal string `"kernel"`, confirmed by
+  reading `proc_init` and confirming `proc_start`'s only call site
+  (`kmain.mx:2683`, inside `exec_file`) never touches slot 0. Grepped
+  `docs/*.md` + `README.md` for `proc_start`/`find_last_slash` first and
+  found no existing statement of this. Added a grounded paragraph to
+  `docs/programs.md` right after the existing `ps` paragraph (before the
+  `ed` section), with every citation above. Doc-only change
+  (`docs/programs.md`); no `kmain.mx`/`programs/*.mx`/`build.py` logic
+  touched — `proc_start`, `find_last_slash`, `streq`, `proc_init`, and
+  `ps.mx` were read, not edited. Verified every new citation by reading
+  the exact cited line(s) against current source, then ran a script-based
+  citation-range check (resolves every `` `file:line` `` citation in
+  `README.md` + all of `docs/*.md` against the cited file's real line
+  count): 709 citations, 0 out of range. Also ran a link-resolution check
+  (92 relative markdown links across the same files): 0 broken.
+- [ ] Also confirmed while grounding this: `main` (the local branch) was
+  found 2 commits behind `origin/main` at the start of this run — the
+  2026-12-25 and 2026-12-26 daily commits existed locally (this session's
+  detached HEAD was ahead of them) but had never reached GitHub. Fast-
+  forwarded `main` to the local tip and pushed both before starting
+  today's doc work; `origin/main` now matches. No code/doc content was
+  lost, but worth a human checking why a prior run's `git push origin
+  main` didn't land — e.g. the daily session ended, or lost its worker,
+  before the push step ran. Not a documentation item; flagged here only
+  so it isn't missed if it happens again.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The Up/Down-history-over-serial gap documented 2026-12-26 is still
+  open (see the 2026-12-26 entry above for the full finding) — unchanged
+  this pass, carried forward unchanged.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.
