@@ -4524,3 +4524,57 @@ behavior, add a backlog item describing it and stop.
 - [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
   since 2026-12-08, still has not recurred in any run since — unchanged
   this pass, carried forward unchanged as the one open monitoring item.
+
+## Doc quality (found 2026-12-28, done same day)
+- [x] Neither `docs/shell.md` nor `docs/architecture.md` explained how the
+  kernel tells a genuinely empty file apart from a failed disk read when
+  both make `fs_read_file` return the same value. Found 2026-12-28: every
+  still-unchecked item was confirmed once more to be an explicitly
+  out-of-scope `kmain.mx`/`build.py`/QEMU-test change or one of the two
+  standing monitoring follow-ups (re-read the whole file first, as every
+  recent pass does), so this pass ran the usual `fn`-name-vs-every-doc
+  sweep (`kmain.mx` + `net/*.mx` + `ui/borehole.mx` + `programs/**/*.mx`
+  against `README.md`/`ARCHITECTURE.md`/`ROADMAP.md`/`BLOCKERS.md`/
+  `DECISIONS.md`/`CHANGELOG.md`/`CONTRIBUTING.md`/`docs/*.md`, 474
+  functions checked, 161 never named in any doc). Most were the usual
+  `ui_*`-drawing-internal and small-accessor false positives already seen
+  in prior passes, but `fs_read_failed` stood out: a function named almost
+  identically to the already-documented `g_fs_read_failed` boot-time global
+  (`docs/shell.md`'s existing `fs_guard` paragraph), yet a different,
+  per-call check. Read it and its three call sites in full. `fs_read_file`
+  (`kmain.mx:1950`-`1966`) returns the file's byte size, but returns `0`
+  both for a file whose recorded `size_bytes` is genuinely `0`
+  (`kmain.mx:1953`-`1955`) and for an `ata_read` failure partway through a
+  non-empty file's sectors (`kmain.mx:1960`-`1962`) — the two cases are
+  indistinguishable from the return value alone. `fs_read_failed(i, got)`
+  (`kmain.mx:1796`-`1798`) resolves this by re-reading the entry's own
+  `size_bytes` field (offset 28 via `fs_entry_addr`, `kmain.mx:1513`): only
+  `got == 0` *with* a nonzero stored size counts as a failure. `cat`'s
+  builtin (`kmain.mx:3083`-`3087`) and `run` (`kmain.mx:1140`-`1144`) both
+  call it right after their own `fs_read_file(i)`, both report `i/o error:
+  disk read failed` on a true positive. Then checked whether the Borehole
+  core-sample view, which reads a file the same way (`ui_open_core`,
+  `ui/borehole.mx:1306`-`1316`), shares `fs_read_failed` or needs the same
+  fix independently — it needs it independently: `ui_open_core` has its own
+  inline copy of the identical check (`want != 0 && g_core_size == 0`,
+  `ui/borehole.mx:1310`-`1312`, `want` being the pre-read `size_bytes`),
+  never calling into `kmain.mx` at all, since the Borehole UI and the shell
+  builtins compile into the same translation unit but don't share helpers
+  across that boundary. `docs/architecture.md`'s Objects section already
+  stated the *symptom* ("reports a failed read on the slab rather than
+  showing an empty one") without the mechanism; `docs/shell.md`'s `fs_guard`
+  paragraph documented the boot-time `g_fs_read_failed` global but not this
+  separate per-call function. Done 2026-12-28: added a new paragraph to
+  `docs/shell.md` right after the existing `fs_guard` one, explicitly
+  flagging the near-identical name as a different check, with the citations
+  above, cross-linked to `docs/architecture.md`; extended the
+  `docs/architecture.md` Objects-section sentence with `ui_open_core`'s own
+  mechanism and citations, cross-linked back to `docs/shell.md`. Doc-only
+  change (`docs/shell.md`, `docs/architecture.md`); no kernel/UI logic
+  touched — `fs_read_file`, `fs_read_failed`, `fs_entry_addr`, the `cat`/
+  `run` call sites, and `ui_open_core` were read, not edited. Verified every
+  new citation by reading the exact cited line(s) against current source
+  (shown above), then ran a script-based citation-range check (resolves
+  every `` `file:line` `` citation in `README.md` + all of `docs/*.md`
+  against the cited file's real line count): 646 citations, 0 out of range.
+  Also ran a link-resolution check across the same files: 0 broken.

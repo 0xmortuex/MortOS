@@ -37,6 +37,26 @@ from `fs_create_full`'s own undo branch (`fs_fail(5, "i/o error: disk
 write failed")`, `kmain.mx:1856`-`1860`). Either way the command's row
 below lists only its own usage/permission errors, not this shared one.
 
+A second, differently-scoped check shares almost the same name but is not
+the one above: `fs_read_failed(i, got)` (`kmain.mx:1796`-`1798`, not to be
+confused with the boot-time `g_fs_read_failed` global just described) is a
+free-standing function `cat`'s builtin (`kmain.mx:3083`-`3087`) and `run`
+(`kmain.mx:1140`-`1144`) both call *after* `fs_guard()` has already passed,
+right after their own `fs_read_file(i)` call. `fs_read_file`
+(`kmain.mx:1950`-`1966`) returns the file's byte size, but also returns `0`
+for a file that is genuinely empty — and returns that same `0` if an
+`ata_read` call fails partway through a non-empty file's sectors
+(`kmain.mx:1960`-`1962`), discarding whatever it already read. The return
+value alone cannot tell the two apart. `fs_read_failed` resolves the
+ambiguity by re-reading the entry's own recorded `size_bytes` field
+(offset 28, `fs_entry_addr`, `kmain.mx:1513`): `got == 0` is only treated as
+a failure (prints `i/o error: disk read failed` via `report_read_error`)
+when that stored size is nonzero, i.e. only when the file claims to have
+content that didn't come back. The Borehole core-sample view needs the
+identical disambiguation for the same reason but does not call
+`fs_read_failed` — see `docs/architecture.md`'s Objects section for its own,
+separately-implemented copy of the same check.
+
 | Command | Disk? | Behavior | Source |
 |---|---|---|---|
 | `help` | | Prints seven lines (`kmain.mx:2909`-`2922`): one unlabeled bare list of command names (`help clear about echo uptime crash readme mem serial`), then six labeled groups — `files:`, `programs in /bin:`, `net:`, `power:`, `users:`, `env:`. `mods` (below) is the one command in this whole table that appears in none of the seven lines, so `help` alone won't tell you it exists. | `kmain.mx:2908` |

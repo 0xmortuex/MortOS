@@ -342,7 +342,17 @@ above a fixed footer and the list scrolls so the selection is always visible.
 Esc re-finds the directory just left in its parent's listing, so the selection
 is valid at any depth. Enter on a file reads it into FILEBUF with
 `fs_read_file` and opens the core sample, which reports a failed read on the
-slab rather than showing an empty one.
+slab rather than showing an empty one. `fs_read_file` returns `0` both for a
+genuinely empty file and for a disk read that failed partway through a
+non-empty one, so `ui_open_core` (`ui/borehole.mx:1306`-`1316`) resolves the
+ambiguity itself, inline: it reads the entry's recorded `size_bytes` before
+the call (`want`, `ui/borehole.mx:1310`) and only sets the error flag when
+that was nonzero but the read still came back `0`
+(`g_core_err = want != 0 && g_core_size == 0`, `ui/borehole.mx:1312`). This
+is the same disambiguation `cat`'s builtin and `run` make via the kernel's
+own `fs_read_failed` — see [`docs/shell.md`](shell.md) — just duplicated
+rather than shared, since the Borehole UI and the shell builtins don't call
+into each other's helpers.
 
 **Lock** checks the typed password against the logged-in account's hash
 (`ui_lock_ok`). **Lock and Sleep** return to whichever scene opened them
