@@ -136,6 +136,23 @@ A directory entry or `stat` result is 40 bytes: `name[24]`, then `type` at +24 (
 `size` +28, `mode` +32, `uid` +36. A process record is 40 bytes: `name[24]`, then `pid` +24, `state`
 +28 (1 running, 2 exited), `status` +32, `uid` +36.
 
+### `stat("/")` returns a record with no table entry behind it
+
+The root directory is not a table entry (`kmain.mx:1523`: "Root is implicit: it is not a table
+entry, it is 'everything with parent 255'"), so `stat` on it cannot read one. `sys_stat`
+(`kmain.mx:2467`-`2475`) resolves the path with `fs_resolve`, which returns the sentinel `255` for
+`/` — and, since a relative path starts from `g_cwd`, also for `.` whenever the working directory
+is already root (`kmain.mx:1624`-`1633`) — then passes that straight to `ent_fill`
+(`kmain.mx:2446`-`2465`). `ent_fill` special-cases index `255` (`kmain.mx:2452`-`2458`) instead of
+reading `fs_type`/`fs_mode`/`fs_uid` on it, since those read past the table's 64 real entries: it
+writes `name = "/"`, `type` 1 (directory), `size` 0, `mode` `0x1ED` (0755) and `uid` 0 straight into
+the record. Those are the same constants `dir_mode`/`dir_owner` (`kmain.mx:3618`-`3625`) use
+elsewhere to treat root as a root-owned, `0755` directory for permission checks — see
+[`docs/accounts.md`](accounts.md#what-the-permission-bits-actually-do). `readdir`'s own loop only
+ever calls `ent_fill` with a real `0`-`63` index (`kmain.mx:2487`), so this synthetic record is
+`stat`-only — a program that calls `stat("/")` and then `ent_name()` on the result gets back the
+single character `"/"`, not an empty or garbage name.
+
 Paths may be absolute or relative to the shell's working directory, up to 63 characters, with each
 component up to 23 — enforced by `path_check` (`kmain.mx:2414`-`2435`), which every one of `stat`,
 `readdir`, read file and write file runs before touching the filesystem (`kmain.mx:2468`, `2478`,

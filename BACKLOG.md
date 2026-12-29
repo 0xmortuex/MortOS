@@ -4578,3 +4578,52 @@ behavior, add a backlog item describing it and stop.
   every `` `file:line` `` citation in `README.md` + all of `docs/*.md`
   against the cited file's real line count): 646 citations, 0 out of range.
   Also ran a link-resolution check across the same files: 0 broken.
+
+## Doc quality (found 2026-12-29, done same day)
+- [x] `docs/programs.md`'s syscall ABI section described the 40-byte `stat`/
+  `readdir` record format but never mentioned that `stat("/")` (or `stat(".")`
+  while the cwd is root) returns a record that was never read from the file
+  table at all — the root directory isn't a table entry. Found 2026-12-29:
+  re-read `BACKLOG.md` in full first (every unchecked item is still an
+  explicitly out-of-scope `kmain.mx`/`build.py`/QEMU-test change, or one of
+  the two standing monitoring follow-ups above, unchanged), then ran the
+  usual `fn`-name-vs-every-doc sweep (484 functions across `kmain.mx` +
+  `net/*.mx` + `ui/borehole.mx` + `programs/**/*.mx`, 157 never named in any
+  doc). Most were `ui_*` drawing internals, small net/*.mx bit-field
+  accessors, and other already-covered-by-conceptual-citation false
+  positives (same pattern noted in earlier passes), but `ent_fill`
+  (`kmain.mx:2446`-`2465`) stood out: its own header comment flags a
+  `i == 255` special case for "the root directory", and reading it plus its
+  only two call sites (`sys_stat` `kmain.mx:2467`-`2475`, `sys_readdir`
+  `kmain.mx:2477`-`2494`) and `fs_resolve` (`kmain.mx:1624`-`1678`, which
+  returns sentinel `255` for `/` or for `.` at a root cwd) confirmed a real,
+  previously-undocumented behavior: `stat` on the root synthesizes its
+  40-byte record (`name = "/"`, type directory, size 0, mode `0x1ED`/0755,
+  uid 0) instead of reading `fs_type`/`fs_mode`/`fs_uid`, which would read
+  past the table's 64 real entries for index 255. Cross-checked the
+  hardcoded `0x1ED`/uid-0 constants against `dir_mode`/`dir_owner`
+  (`kmain.mx:3618`-`3625`, already documented in `docs/accounts.md`'s
+  permission-bits section) — identical values, same root-is-implicit
+  convention. Also confirmed `readdir`'s own loop only ever calls `ent_fill`
+  with a real `0`-`63` index (`kmain.mx:2487`), so the synthetic record is
+  reachable through `stat` only. Done 2026-12-29: added a new "`stat("/")`
+  returns a record with no table entry behind it" subsection to
+  `docs/programs.md` right after the existing 40-byte record-format
+  paragraph, with every citation above, cross-linked to
+  `docs/accounts.md#what-the-permission-bits-actually-do`. Doc-only change
+  (`docs/programs.md`); no kernel logic touched — `ent_fill`, `sys_stat`,
+  `sys_readdir`, `fs_resolve`, and `dir_mode`/`dir_owner` were read, not
+  edited. Verified every new citation by reading the exact cited line(s)
+  against current source (shown above), then ran a script-based
+  citation-range check (resolves every `` `file:line` `` citation in
+  `README.md` + all of `docs/*.md` against the cited file's real line
+  count): 653 citations, 0 out of range. Also ran a link-resolution check
+  (91 relative markdown links across the same files, the new anchor link
+  included): 0 broken.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The Up/Down-history-over-serial gap documented 2026-12-26 is still
+  open — unchanged this pass, carried forward unchanged.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.
