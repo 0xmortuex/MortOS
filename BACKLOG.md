@@ -4627,3 +4627,83 @@ behavior, add a backlog item describing it and stop.
 - [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
   since 2026-12-08, still has not recurred in any run since — unchanged
   this pass, carried forward unchanged as the one open monitoring item.
+
+## Doc quality (found 2026-12-30, done same day)
+- [x] `docs/architecture.md`'s interrupt-vector section claimed
+  `default_isr` (the catch-all handler for vectors 32-255, `idt.s:157`-
+  `162`) "can never run" in "normal operation", reasoning only from
+  `remap_pic`'s initial PIC mask (`0xFC` master/`0xFF` slave, `idt.s:131`,
+  `:133`, which unmasks only IRQ0/IRQ1) — found 2026-12-30: re-read
+  `BACKLOG.md` in full first (every unchecked item still either an
+  explicitly out-of-scope `kmain.mx`/`build.py`/QEMU-test/repo-structure
+  change, a recurring monitoring placeholder, or a historical record of an
+  already-resolved follow-up elsewhere in the file), then ran the usual
+  `fn`-name-vs-every-doc sweep (474 functions across `kmain.mx` +
+  `net/*.mx` + `ui/borehole.mx` + `programs/**/*.mx`, 155 never named in
+  any doc — same `ui_*`/net-accessor false-positive pattern as prior
+  passes). While checking one candidate (`serial_pump`/`serial_lsr`,
+  already conceptually covered, so not the day's item) against
+  `docs/architecture.md`'s nearby interrupt-vector section for a
+  cross-reference, the "can never run" claim didn't square with
+  `kmain.mx`'s own COM1 header comment two screens above it ("IRQ4 goes to
+  `default_isr`, which only needs to wake the idle loop's `hlt`",
+  `kmain.mx:464`-`465`): that only makes sense if IRQ4 *can* reach
+  `default_isr`. Traced it: `serial_init()` (`kmain.mx:478`-`501`)
+  programs COM1, and only once its loopback self-test passes
+  (`kmain.mx:487`-`496`) does it widen the master PIC mask with a direct
+  port write, `outb(0x21, inb(0x21) & 0xEF)` (`kmain.mx:499`), unmasking
+  IRQ4 — the exact line `remap_pic`'s mask doesn't account for, since that
+  write happens later, from a different function. Checked which boot paths
+  guarantee this: `build.py`'s `boot`/`boot-check` and `test_serial.py` all
+  pass `-serial ...` to QEMU unconditionally (`build.py:489`, `:500`,
+  `test_serial.py:94`), so COM1 is present and (barring an actual hardware
+  fault the loopback test exists to catch) `g_serial_ok` goes true on
+  those paths; `run`/`run-iso`/`window` pass no `-serial` flag at all
+  (`build.py:430`, `:458`), so whether COM1's self-test passes there
+  depends on QEMU's unconfigured default — not verified here, no QEMU
+  available to boot either path. Done 2026-12-30: rewrote the paragraph in
+  `docs/architecture.md` right after the `default_isr`/`load_idt` sentences
+  to state the IRQ4 unmask and its precondition, split the "can never run"
+  claim into what's actually guaranteed (the `-serial`-passing paths) vs.
+  not (the three that don't), and named `default_isr` as COM1's real
+  receive signal on the guaranteed paths — the idle loop's `sti; hlt`
+  wakes on it, then goes drain the UART via `serial_pump()`/
+  `serial_service()` outside interrupt context, since `default_isr`'s own
+  body never touches the UART. Doc-only change (`docs/architecture.md`);
+  no kernel/`idt.s`/`build.py` logic touched — `serial_init`, `remap_pic`,
+  `default_isr`, `load_idt`, and the `boot`/`boot-check`/`run`/`run-iso`/
+  `window` QEMU invocations were read, not edited. Verified every new
+  citation by reading the exact cited line(s) against current source
+  (shown above), then ran a script-based citation-range check (every
+  `` `file:line` `` citation in `README.md` + all of `docs/*.md` +
+  `ARCHITECTURE.md`/`ROADMAP.md`/`DECISIONS.md`/`BLOCKERS.md`/
+  `CHANGELOG.md`): 698 citations, 0 out of range. Also ran a
+  link-resolution check (96 relative markdown links across the same
+  files): 0 broken.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] `docs/shell.md`'s `serial` command row (the paragraph ending
+  `` `kmain.mx:3426` ``) describes the `overrun` counter as "bytes the
+  receive ISR dropped because its ring was full" and `ring-lost` as bytes
+  `serial_service` "found it had already lost once it got around to
+  draining the ring" — both swapped and one invented. There is no receive
+  ISR: COM1 is fully polled (see the finding above; `kmain.mx:458`-`474`'s
+  own header comment says so) — `g_ser_overrun` (`kmain.mx:58`) only counts
+  the UART hardware's own overrun flag, read via `serial_lsr`
+  (`kmain.mx:505`-`511`, increment at `:508`), which is independent of
+  how/whether software ever drains the FIFO; `g_ser_lost` (`kmain.mx:59`)
+  is the one that actually means "the software ring was already full",
+  incremented in `serial_pump` (`kmain.mx:514`-`533`, increment at `:526`)
+  when a byte *was* successfully read from the UART but had nowhere to go.
+  The two global variables' own declaration comments already state this
+  correctly (`kmain.mx:58`-`59`) — the `serial` row's prose just doesn't
+  match them. Found 2026-12-30 while grounding the `default_isr` finding
+  above; not actioned this pass to keep this commit to one finding. A
+  same-day fix for a future pass: reword the `overrun`/`ring-lost`
+  descriptions to match `kmain.mx:58`-`59`'s own wording and drop "receive
+  ISR" entirely.
+- [ ] The Up/Down-history-over-serial gap documented 2026-12-26 is still
+  open — unchanged this pass, carried forward unchanged.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.

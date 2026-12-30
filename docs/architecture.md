@@ -185,12 +185,29 @@ above — is wired to `default_isr` (`idt.s:157-162`): acknowledge the PIC
 (EOI) and `iret`, with no Mort-level handling at all. `load_idt` fills all
 224 of those gates with `default_isr` first (`idt.s:90-96`), then
 overwrites the keyboard/timer/syscall gates on top of it (`idt.s:98-111`).
-In normal operation this stub can never run: `remap_pic`'s own PIC mask
-(`0xFC` on the master, `idt.s:131`; `0xFF` on the slave, `idt.s:133`)
-enables only IRQ0 and IRQ1 and masks the master's IRQ2 cascade line, so no
-other hardware IRQ can reach the CPU even if the (fully masked) slave PIC
-raised one, and nothing in the source executes a software `int` in that
-range. It's a safety net for a case the rest of the source never triggers.
+`remap_pic`'s own PIC mask (`0xFC` on the master, `idt.s:131`; `0xFF` on
+the slave, `idt.s:133`) enables only IRQ0 and IRQ1 and masks every other
+line, including the master's IRQ2 cascade — but that mask is not the final
+word for IRQ4: `serial_init()` widens it with its own direct port write,
+`outb(0x21, inb(0x21) & 0xEF)` (`kmain.mx:499`), once COM1's loopback
+self-test succeeds (`kmain.mx:478`-`500`), and the COM1 header comment
+above states plainly that this is the live path, not a dead one: "IRQ4
+goes to `default_isr`, which only needs to wake the idle loop's `hlt`"
+(`kmain.mx:464`-`465`). So whenever COM1 is present and passes its
+self-test — guaranteed on `build.py`'s `boot`/`boot-check` and
+`test_serial.py`, which all pass `-serial ...` to QEMU unconditionally
+(`build.py:489`, `:500`, `test_serial.py:94`); not guaranteed on `run`/
+`run-iso`/`window`, which pass no `-serial` flag at all (`build.py:430`,
+`:458`) and so depend on whatever QEMU does with COM1 by default —
+`default_isr` is COM1's actual receive signal there: each byte's hardware
+interrupt is what wakes the idle loop's
+`sti; hlt` (see Kernel entry above) so it can go drain the UART via
+`serial_pump()`/`serial_service()`, since `default_isr`'s own body does
+nothing but acknowledge the PIC and `iret` — none of that draining happens
+in interrupt context. The "no other hardware IRQ can reach the CPU, and
+`default_isr` can never run" reading only holds for a boot where COM1's
+self-test never passes, so `g_serial_ok` stays `false` and `serial_init()`
+never reaches the unmask — not for normal operation generally.
 
 ### A shell command runs inside the keyboard ISR, interrupts off
 
