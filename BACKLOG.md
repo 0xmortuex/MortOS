@@ -4702,6 +4702,31 @@ behavior, add a backlog item describing it and stop.
   same-day fix for a future pass: reword the `overrun`/`ring-lost`
   descriptions to match `kmain.mx:58`-`59`'s own wording and drop "receive
   ISR" entirely.
+
+  Done 2026-12-31: fixed as described above. Reworded the `serial` row in
+  `docs/shell.md` — `overrun` is now described as the UART hardware's own
+  overrun flag (LSR bit 1), read via `serial_lsr` (`kmain.mx:505`-`511`,
+  increment at `:508`), independent of software since COM1 has no receive
+  ISR and is fully polled; `ring-lost` is now described as bytes
+  `serial_pump` did read from the UART but had nowhere to put because the
+  software ring was already full (`kmain.mx:514`-`533`, increment at
+  `:526`), matching `g_ser_overrun`/`g_ser_lost`'s own declaration comments
+  (`kmain.mx:58`-`59`). Re-read `serial_status` (`kmain.mx:554`-`574`,
+  which prints the row in this exact `overrun .. ring-lost .. tx-dropped`
+  order) and `serial_service`/`serial_pending` (`kmain.mx:707`-`746`) to
+  confirm `serial_pump`, not `serial_service`, is the function that
+  actually increments `g_ser_lost`. Doc-only change (`docs/shell.md`); no
+  kernel logic touched — `serial_lsr`, `serial_pump`, `serial_status`,
+  `serial_service`, and the two counters' declarations were read, not
+  edited. Verified every new citation against current source (shown
+  above), then ran a script-based citation-range check (every
+  `` `file:line` `` citation into this repo's own files, across
+  `README.md` + all of `docs/*.md` + `ARCHITECTURE.md`/`ROADMAP.md`/
+  `DECISIONS.md`/`BLOCKERS.md`/`CHANGELOG.md`): 786 citations, 0 out of
+  range (one citation into the separately-pinned Mort compiler repo,
+  `ROADMAP.md`'s `mort/parser.py:449`-`455`, is intentionally not a path in
+  this repo and was excluded). Also ran a link-resolution check (99
+  relative markdown links across the same files): 0 broken.
 - [ ] The Up/Down-history-over-serial gap documented 2026-12-26 is still
   open — unchanged this pass, carried forward unchanged.
 - [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
