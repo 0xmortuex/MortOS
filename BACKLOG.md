@@ -4682,7 +4682,7 @@ behavior, add a backlog item describing it and stop.
   files): 0 broken.
 
 ### Follow-ups found but not actioned (new, for a future pass)
-- [ ] `docs/shell.md`'s `serial` command row (the paragraph ending
+- [x] `docs/shell.md`'s `serial` command row (the paragraph ending
   `` `kmain.mx:3426` ``) describes the `overrun` counter as "bytes the
   receive ISR dropped because its ring was full" and `ring-lost` as bytes
   `serial_service` "found it had already lost once it got around to
@@ -4727,6 +4727,43 @@ behavior, add a backlog item describing it and stop.
   `ROADMAP.md`'s `mort/parser.py:449`-`455`, is intentionally not a path in
   this repo and was excluded). Also ran a link-resolution check (99
   relative markdown links across the same files): 0 broken.
+
+## Doc quality (found 2027-01-01, done same day)
+- [x] The `serial` row fix directly above this entry was itself done and
+  pushed on 2026-12-31 (commit `5bd1318`, `docs/shell.md` reworded,
+  `BACKLOG.md` updated with the "Done 2026-12-31" paragraph) — but that
+  commit left the entry's own checkbox as `- [ ]` instead of flipping it to
+  `- [x]`, so the backlog kept listing completed work as still open. Found
+  2027-01-01 by re-reading `BACKLOG.md` in full (the usual first step of
+  every daily pass) and writing a small script to flag any `- [ ]` bullet
+  whose own text contains a `Done YYYY-MM-DD` note — this is the only one
+  in the file; every other unchecked item is either an explicitly
+  out-of-scope `kmain.mx`/`build.py`/QEMU-test change or one of the two
+  recurring monitoring placeholders (the serial-history gap, the
+  `test_gfx.py` flake), confirmed by reading every remaining `- [ ]` bullet
+  in the file. Before just flipping the checkbox, re-verified the fix
+  itself is still accurate against current source rather than trusting the
+  commit message: `g_ser_overrun`'s and `g_ser_lost`'s declaration comments
+  (`kmain.mx:58`-`59`) still read "UART reported losing bytes (LSR
+  overrun)" and "input dropped because the ring was full" respectively,
+  matching what `docs/shell.md`'s `serial` row now says. Also independently
+  re-ran both of this backlog's standard checks from scratch (not reusing
+  the commit's own numbers): a citation-range script resolving every
+  `` `file:line` `` citation in `README.md` + all of `docs/*.md` +
+  `ARCHITECTURE.md`/`ROADMAP.md`/`DECISIONS.md`/`BLOCKERS.md`/
+  `CHANGELOG.md` against each cited file's real line count (786
+  citations, 0 out of range — the one `mort/parser.py` citation into the
+  separately-pinned Mort compiler repo is not a path in this repo and is
+  expected to miss), and a from-scratch GitHub-heading-slug link-resolution
+  script across `README.md` + `docs/*.md` (79 relative links, 0 broken —
+  one anchor the naive slug rule flags, `testing.md#test_execpy--running-compiled-programs`,
+  is the same known double-hyphen-for-em-dash false positive the
+  2026-12-11 pass already diagnosed and is not a real break). Fixed: just
+  the one checkbox (`- [ ]` -> `- [x]`) on the entry above. No doc or
+  source file changed this pass — the documentation itself was already
+  correct.
+
+### Follow-ups found but not actioned (new, for a future pass)
 - [ ] The Up/Down-history-over-serial gap documented 2026-12-26 is still
   open — unchanged this pass, carried forward unchanged.
 - [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
