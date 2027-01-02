@@ -4,8 +4,9 @@ MORT OS has no unit tests in the usual sense — nothing here can run outside a
 booted kernel, since a from-scratch OS has no host runtime to link against.
 All five test scripts instead boot the *real* kernel headless in QEMU and
 drive it like a person would — typing on the emulated PS/2 keyboard through
-QEMU's human monitor (`test_fs.py`, `test_exec.py`, the keyboard half of
-`test_gfx.py`) or over a serial line (`test_boot.py`, `test_serial.py`) —
+QEMU's human monitor (`test_fs.py`, the monitor half of `test_exec.py`, the
+keyboard half of `test_gfx.py`) or over a serial line (`test_boot.py`,
+`test_serial.py`, the userland half of `test_exec.py`) —
 then reading assertions back out of guest video memory or the COM1 stream.
 `test.py` is the shared harness the other five import; it has no tests of
 its own beyond the `smoke` subcommand.
@@ -204,32 +205,104 @@ in `/home/mortuex` rather than `/` (`login_default`/`cwd_init`,
 
 ### `test_exec.py` — running compiled programs
 
-Compiles every file `build._program_sources()` finds under `programs/` to a
-flat binary, seeds them onto a fresh image via `mkfs.py`, boots, and drives
-`exec`. As of 2026-10-09 (`265537a`) this suite was also rewritten for the
-user/cwd/`$PATH` layout: `fs_populate_bin` moves every seeded `.bin` from
-`/` into `/bin` on first boot (`kmain.mx:1641`-`1653`, see
-[`docs/accounts.md`](accounts.md)), so the test checks `ls /bin` (not a
-bare `ls`) for the seeded binaries and `exec`s them by full path
-(`exec /bin/hello.bin`, not `exec hello.bin`, `test_exec.py:56`-`72`):
-`ls /bin` shows the seeded `.bin` files; `exec /bin/hello.bin` prints its
-syscall output and the shell is still alive afterward (`echo` works); `exec
-/bin/count.bin` prints `one` and `three`; `exec /bin/ask.bin` (the
-interactive sample) prompts, reads a typed name via the read-line syscall,
-and greets it; `exec nope.bin` (deliberately a bare, non-existent name, not
-under `/bin`) reports `not found: nope.bin`; and the shell survives cleanly
-after an interactive program returns. See
+`test_exec.py` is two separate boot sessions, run back to back by `main()`
+(`test_exec.py:43`-`92`): a short monitor-driven one, then a much larger
+one driven entirely over COM1.
+
+**Session 1 — the monitor half.** Compiles every file
+`build._program_sources()` finds under `programs/` to a flat binary, seeds
+them onto a fresh image via `mkfs.py`, boots, and drives `exec` through
+`test.py`'s QEMU-monitor API (the same one `test_fs.py` uses). As of
+2026-10-09 (`265537a`) this suite was also rewritten for the user/cwd/`$PATH`
+layout: `fs_populate_bin` moves every seeded `.bin` from `/` into `/bin` on
+first boot (`kmain.mx:1641`-`1653`, see [`docs/accounts.md`](accounts.md)),
+so the test checks `ls /bin` (not a bare `ls`) for the seeded binaries and
+`exec`s them by full path (`exec /bin/hello.bin`, not `exec hello.bin`,
+`test_exec.py:56`-`72`): `ls /bin` shows the seeded `.bin` files; `exec
+/bin/hello.bin` prints its syscall output and the shell is still alive
+afterward (`echo` works); `exec /bin/count.bin` prints `one` and `three`;
+`exec /bin/ask.bin` (the interactive sample) prompts, reads a typed name via
+the read-line syscall, and greets it; `exec nope.bin` (deliberately a bare,
+non-existent name, not under `/bin`) reports `not found: nope.bin`; and the
+shell survives cleanly after an interactive program returns. See
 [`docs/programs.md`](programs.md) for what these sample programs actually
 do and the syscall ABI they use.
 
-`test_exec.py` also builds and runs one program that isn't a sample at all:
-`programs/tests/sysbounds.mx` (its own header comment, `programs/tests/sysbounds.mx:1`-`4`,
-notes it "lives outside `programs/*.mx` so it is not installed on ordinary
-images" — `build._program_sources()` only lists `programs/*.mx` itself, not
-the `tests/` subdirectory, so `build.py`'s normal `prog`/`iso` targets never
-bundle it). `test_exec.py` builds it directly with `build.build_program()`
-and seeds the resulting `sysbounds.bin` onto the test-only image alongside
-the other binaries (`test_exec.py:148`-`150`). It drives every syscall that
+**Session 2 — `userland()` (`test_exec.py:137`-`324`), the COM1 half.** Once
+session 1 shuts down, `main()` calls `userland()` (`test_exec.py:90`), which
+boots an entirely fresh image on a *second* QEMU instance, this time with
+`-serial stdio -monitor none` (`test_serial.boot_serial`, called at
+`test_exec.py:154`) and driven with `test_serial.py`'s lock-step send/wait
+helpers (`run`/`send`/`wait_until`, imported as `S` at `test_exec.py:138`)
+instead of `test.py`'s monitor API — the same harness `test_boot.py` and
+`test_serial.py` use, not the one session 1 uses. `python test_exec.py
+userland` (`userland_only()`, `test_exec.py:327`-`334`) runs just this half
+alone, without rebuilding or rerunning session 1, for faster iteration. Its
+image adds two fixtures beyond the sample binaries: a 121-line `big.txt`
+(so `cat` has something spanning several 512-byte sectors) and
+`sysbounds.bin`, built the same way described below (`test_exec.py:140`-
+`152`). Every command in this session is typed bare at the shell prompt
+(`echo ...`, not `exec /bin/echo.bin ...`), so it also exercises the
+`$PATH`/`try_exec_path` lookup the monitor session's explicit `exec
+/bin/...` calls bypass, and almost every check also asserts the shell's `$?`
+via a following `echo $?` (`exit_status()`, `test_exec.py:130`-`134`) —
+exit-code coverage session 1 has none of. What it checks, per real shipped
+program:
+
+- **`echo`** (`test_exec.py:164`-`170`): argv words collapse to single
+  spaces, a quoted argument stays one word with its internal spaces intact,
+  exit 0, and a `ps -a` right after shows its own `exited 0 ... echo` record
+  — proof it really ran as a process, not a shell builtin.
+- **`cat`** (`test_exec.py:172`-`191`): two files printed in order, exit 0,
+  a read across `big.txt`'s sector boundary, `not found`/exit 1 on a missing
+  file, `is a directory` on `/bin`, and the bare-argument usage message with
+  exit 2.
+- **`ls`** (`test_exec.py:193`-`207`): lists every seeded `/bin` binary with
+  type/mode/size columns (`- 755 ls.bin ... uid 0`), exit 0, `not a
+  directory` on a file argument, `not found`/exit 1 on a missing directory,
+  and — given two arguments where only one resolves — reports the failing
+  one while still listing the other.
+- **`ps`** (`test_exec.py:209`-`220`): pid 1 is always `kernel`, a bare `ps`
+  never shows an `exited` row, the running `ps` process sees its own record,
+  and two successive `ps` runs get two different (increasing) pids — see
+  [`docs/programs.md`](programs.md) for the column format itself.
+- **`kill`** (`test_exec.py:222`-`248`): refuses pid 1 (`operation not
+  permitted`, exit 1), reports an unknown pid (exit 1), a non-numeric pid is
+  a usage error (exit 2), an already-`exited` pid reads as `no such
+  process`, and — by reading the next pid `ps` will hand out — `kill`ing its
+  *own not-yet-started* future pid terminates that run of `kill` itself with
+  no error printed and exit 143, recorded by a later `ps -a` as `exited 143
+  ... kill`.
+- **Script robustness** (`test_exec.py:250`-`258`): a `write`-authored
+  script that runs a program (`ls /bin`) in the middle keeps going
+  afterward, labeled as a regression test for a once-real "FILEBUF clobber"
+  bug, and produces no spurious blank line around the program's output.
+- **Path-length limit** (`test_exec.py:260`-`262`): a 30-character bare
+  filename under `/` is refused by `cat` with `name too long:`, reaching the
+  same kernel-side name-length check from a real program's syscall rather
+  than from the shell's own builtin.
+- **`ed`** (`test_exec.py:274`-`310`, driven one line at a time through a
+  local `ed_lines()` helper rather than `S.run`, since `ed`'s `: ` prompt
+  isn't the shell's `$ `): reports a new file, appends then inserts lines in
+  the right order, refuses to `q`uit with unsaved changes, rejects an
+  out-of-range line number, saves and reports the line count, reopening and
+  rewriting *replaces* the file's contents rather than appending to them,
+  and a write inside a directory the account can't write to is reported as
+  `ed: permission denied: <path>` rather than crashing or silently no-oping.
+- **Final robustness** (`test_exec.py:312`-`318`): an unrecognized command
+  exits 127, `hello.bin` run with no arguments still works (args are
+  optional), and the shell is still alive after the entire session.
+
+Within this same session, `userland()` also builds and runs one program
+that isn't a sample at all: `programs/tests/sysbounds.mx` (its own header
+comment, `programs/tests/sysbounds.mx:1`-`4`, notes it "lives outside
+`programs/*.mx` so it is not installed on ordinary images" —
+`build._program_sources()` only lists `programs/*.mx` itself, not the
+`tests/` subdirectory, so `build.py`'s normal `prog`/`iso` targets never
+bundle it). `userland()` builds it directly with `build.build_program()` and
+seeds the resulting `sysbounds.bin` onto the same image as the other
+binaries (`test_exec.py:148`-`150`), then `exec`s it by full path like the
+rest of this session (`test_exec.py:265`). It drives every syscall that
 takes a user pointer — the bounds check documented in
 [`docs/programs.md`](programs.md#the-syscall-abi) as `-EFAULT`, implemented
 as `user_ok`/`user_ro_ok`/`user_str_ok` (`kmain.mx:2374`-`2410`) — with

@@ -4769,3 +4769,76 @@ behavior, add a backlog item describing it and stop.
 - [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
   since 2026-12-08, still has not recurred in any run since — unchanged
   this pass, carried forward unchanged as the one open monitoring item.
+
+## Doc quality (found 2027-01-02, done same day)
+- [x] `docs/testing.md`'s `test_exec.py` section documented only the first
+  of that script's two boot sessions. Found 2027-01-02: re-read `BACKLOG.md`
+  in full first (every unchecked item still either an explicitly
+  out-of-scope `kmain.mx`/`build.py`/QEMU-test change or one of the two
+  standing monitoring follow-ups above, confirmed once more), then ran the
+  usual `fn`-name-vs-every-doc sweep (474 functions across `kmain.mx` +
+  `net/*.mx` + `ui/borehole.mx` + `programs/**/*.mx`) — mostly the same
+  `ui_*`/net-accessor false positives every prior pass has already logged,
+  so this pass tried a different angle: reading the test scripts themselves
+  (not just source) against `docs/testing.md`, since every script had only
+  ever been audited for *drifted* citations, never re-read end to end for
+  *missing* coverage. `test_exec.py` (338 lines) turned up a large one:
+  `main()` (`test_exec.py:43`-`92`) runs its already-documented
+  monitor-driven `exec /bin/hello.bin`/`count.bin`/`ask.bin`/`nope.bin`
+  checks, then calls `userland()` (`test_exec.py:90`) — a second, separate
+  242-line boot session (`test_exec.py:137`-`324`) on a fresh QEMU instance
+  booted with `-serial stdio -monitor none` via `test_serial.boot_serial`
+  (`test_exec.py:154`), driven with `test_serial.py`'s lock-step
+  `run`/`send`/`wait_until` helpers (imported at `test_exec.py:138`)
+  instead of the `test.py` monitor API session 1 uses. `docs/testing.md`
+  never named `userland()`, never said this second session exists, and —
+  most surprising given how much of this backlog has been written from
+  `docs/testing.md` outward — the existing doc's own `sysbounds.mx`
+  paragraph (added 2026-08-12, re-cited several times since) was
+  unknowingly describing code that lives *inside* `userland()`
+  (`test_exec.py:264`-`272`) the whole time, without ever saying so. Read
+  `userland()` in full: it types real shipped programs bare at the prompt
+  (`echo`, `cat`, `ls`, `ps`, `kill`, a `write`-authored script, `ed`) and
+  checks `$?` after nearly every one via `exit_status()`
+  (`test_exec.py:130`-`134`, `echo $?`) — exit-code coverage session 1 has
+  none of — plus a kill-targets-its-own-next-pid edge case
+  (`test_exec.py:237`-`248`) and a labeled regression check for a once-real
+  "FILEBUF clobber" script-survives-a-program bug (`test_exec.py:250`-`258`)
+  that no doc had ever mentioned. Also found and fixed a related but
+  smaller inaccuracy in `docs/testing.md`'s own opening paragraph while
+  grounding this: it grouped `test_exec.py` wholesale under the
+  QEMU-human-monitor scripts, when (like `test_gfx.py`, already split into
+  a keyboard half and a screendump half next to it) it actually has both a
+  monitor half and a serial half. Done 2027-01-02: rewrote the
+  `### \`test_exec.py\`` section in `docs/testing.md` into two labeled
+  sessions, added a per-program bullet list for `userland()`'s
+  `echo`/`cat`/`ls`/`ps`/`kill`/script/path-limit/`ed`/final-robustness
+  checks with citations, re-sited the existing `sysbounds.mx` paragraph
+  under session 2 with a sentence placing it in context (its own citations
+  were already correct, so left them as they were), and fixed the opening
+  paragraph's monitor-vs-serial grouping. Doc-only change (`docs/testing.md`);
+  no test script or kernel logic touched — `test_exec.py` and the
+  `test_serial.py` helpers it calls (`boot_serial`, `boot_to_prompt`, `run`,
+  `send`, `wait_until`) were read, not edited. Verified every new citation
+  by reading the exact cited line(s) against current source (shown above),
+  then ran a script-based citation-range check (every `` `file:line` ``
+  citation in `README.md` + all of `docs/*.md` + `ARCHITECTURE.md`/
+  `ROADMAP.md`/`DECISIONS.md`/`BLOCKERS.md`/`CHANGELOG.md` against the
+  cited file's real line count): 717 citations, 0 out of range. Also ran a
+  link-resolution check (92 relative markdown links across `README.md` +
+  `docs/*.md`): 0 broken.
+
+### Follow-ups found but not actioned (new, for a future pass)
+- [ ] The Up/Down-history-over-serial gap documented 2026-12-26 is still
+  open — unchanged this pass, carried forward unchanged.
+- [ ] Run #41's `test_gfx.py` "deep" directory-navigation flake, tracked
+  since 2026-12-08, still has not recurred in any run since — unchanged
+  this pass, carried forward unchanged as the one open monitoring item.
+- [ ] `docs/testing.md`'s other sections (`test_boot.py`, `test_fs.py`,
+  `test_gfx.py`, `test_serial.py`, `test.py`) have only ever been audited
+  for citation drift, the same gap this pass found and closed for
+  `test_exec.py`. A future pass could re-read each script end to end
+  against its doc section the same way, rather than assuming the existing
+  citation-range/link checks would have caught a missing-coverage gap like
+  this one (they can't — they only check citations that already exist).
+  Found 2027-01-02 while writing the `test_exec.py` fix above.
